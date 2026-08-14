@@ -1,0 +1,26 @@
+# FrpGUI 示例配置（frpc.toml）
+# 说明：
+#   1. 复制本文件并重命名为 frpc.toml 后修改；
+#   2. 或直接用 FrpGUI 图形界面编辑并保存，程序会自动生成 frpc.toml；
+#   3. frpc.toml 含 Token 等敏感信息，已被 .gitignore 排除，不会提交入库。
+
+serverAddr = "127.0.0.1"
+serverPort = 7000
+
+[auth]
+method = "token"
+token = "your_token_here"
+
+[[proxies]]
+name = "ssh"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 22
+remotePort = 6000
+
+[[proxies]]
+name = "web"
+type = "http"
+localIP = "127.0.0.1"
+localPort = 80
+subdomain = "myapp"

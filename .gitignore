@@ -1,0 +1,47 @@
+# ===== Go 构建产物 =====
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+__debug_bin*
+
+# ===== 本项目产物（跨平台） =====
+# 主程序 FrpGUI（Linux/macOS 无扩展名；Windows 已被 *.exe 覆盖）
+/FrpGUI
+# 外部 frpc 二进制（由用户从官方 Releases 下载，不入库）
+/frpc
+/frpc.exe
+# 解压后的 frp 发布目录（含 frpc.exe / LICENSE / 自带 frpc.toml 等，不入库）
+/frp_*/
+
+# ===== 运行配置（含 Token 等敏感信息，不入库） =====
+frpc.toml
+# 示例配置模板可入库：frpc.example.toml
+
+# ===== 构建 / 打包输出目录 =====
+build/
+dist/
+release/
+bin/
+
+# ===== 日志 =====
+*.log
+
+# ===== 依赖目录（go mod vendor 时） =====
+vendor/
+
+# ===== 编辑器 / IDE =====
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# ===== 操作系统文件 =====
+.DS_Store
+Thumbs.db
+
+# ===== WorkBuddy 项目数据（不入库） =====
+.workbuddy/

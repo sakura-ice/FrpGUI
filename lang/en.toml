@@ -1,0 +1,68 @@
+# FrpGUI UI language pack (English example).
+# Copy this file to lang/<code>.toml, translate the right-hand values,
+# and switch via environment variable FRPGUI_LANG=<code>.
+# Keys (left) are stable; code references keys only, never hardcodes text.
+
+app_title = "FrpGUI - v1.0"
+
+menu_file = "File"
+menu_config = "Config"
+menu_help = "Help"
+menu_import = "Import Config"
+menu_export = "Export Config"
+menu_exit = "Exit"
+menu_save = "Save Config"
+menu_add_proxy = "Add Proxy"
+menu_about = "About"
+
+start = "Start"
+stop = "Stop"
+status_prefix = "Status: "
+
+server_title = "Server"
+server_addr = "Server Address"
+server_port = "Server Port"
+token = "Token"
+save_config = "Save Config"
+
+proxy_list_title = "Proxies"
+add = "Add"
+proxy_editor_title = "Proxy Detail"
+select_proxy_hint = "Select or add a proxy"
+f_name = "Name"
+f_type = "Protocol"
+f_local_ip = "Local IP"
+f_local_port = "Local Port"
+f_remote_port = "Remote Port"
+f_subdomain = "Subdomain"
+delete_proxy = "Delete Proxy"
+
+log_title = "Logs"
+
+dlg_import_title = "Import frpc config"
+dlg_export_title = "Export frpc config"
+
+status_loaded = "Loaded %s"
+status_not_found_default = "No config file found, default loaded"
+status_saved = "Saved %s"
+status_imported = "Imported %s"
+status_exported = "Exported %s"
+status_import_failed = "Import failed: %s"
+status_export_failed = "Export failed: %s"
+status_save_failed = "Save failed: %s"
+
+log_startup = "FrpGUI started (self-check)"
+log_frpc_found = "frpc located: %s"
+log_frpc_missing_warn = "Warning: frpc not found - %s"
+log_cfg_loaded = "Config loaded: %s"
+log_cfg_default = "No %s found, default loaded"
+log_stopping = "Stopping frpc..."
+log_starting = "Starting frpc..."
+log_op_failed = "Operation failed: %s"
+log_imported = "Config imported: %s"
+log_exported = "Config exported: %s"
+log_saved = "Config saved: %s"
+log_cfg_err = "Config load error: %s"
+log_about = "FrpGUI v1.0 - MIT - by Mirai"
+log_copy = "Copy"
+log_copied = "Log copied to clipboard"
