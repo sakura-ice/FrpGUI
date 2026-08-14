@@ -1,0 +1,88 @@
+# Paket bahasa antarmuka FrpGUI (Bahasa Indonesia).
+# Untuk menambah bahasa: salin berkas ini sebagai lang/<kode>.toml dan terjemahkan nilai di
+# kanan. Akan muncul otomatis di menu. Kunci di kiri tetap dan kode hanya merujuk ke kunci.
+
+app_title = "FrpGUI - v1.0"
+
+menu_font = "Font"
+menu_language = "Bahasa"
+menu_help = "Bantuan"
+menu_about = "Tentang"
+lang_reload = "Muat ulang"
+
+lang_name = "Bahasa Indonesia"
+
+font_picker_title = "Pilih font"
+font_select = "Pilih font…"
+font_system = "Bawaan sistem"
+font_current = "(saat ini)"
+
+about_title = "FrpGUI"
+about_version = "Versi 1.0.0"
+about_desc = "Alat grafis untuk konfigurasi dan manajemen frpc"
+about_copyright = "© 2026 FrpGUI · MIT License"
+about_close = "Tutup"
+
+tray_main = "Jendela utama"
+tray_start = "Mulai"
+tray_stop = "Hentikan"
+tray_exit = "Keluar"
+
+menu_import = "Impor"
+menu_export = "Ekspor"
+menu_save = "Simpan"
+menu_add_proxy = "Tambah"
+
+start = "Mulai"
+stop = "Hentikan"
+status_prefix = "Status: "
+
+server_title = "Konfigurasi server"
+server_addr = "Alamat server"
+server_port = "Port server"
+token = "Token"
+save_config = "Simpan"
+
+proxy_list_title = "Daftar proxy"
+add = "Tambah"
+proxy_editor_title = "Detail"
+select_proxy_hint = "Pilih atau tambahkan"
+f_name = "Nama"
+f_type = "Protokol"
+f_local_ip = "IP lokal"
+f_local_port = "Port lokal"
+f_remote_port = "Port jarak jauh"
+f_subdomain = "Subdomain"
+delete_proxy = "Hapus"
+
+log_title = "Log eksekusi"
+
+dlg_import_title = "Impor konfigurasi"
+dlg_export_title = "Ekspor konfigurasi"
+
+status_loaded_title = "Dimuat: "
+status_default_cfg = "Konfigurasi default"
+status_import_failed = "Gagal mengimpor: %s"
+status_export_failed = "Gagal mengekspor: %s"
+status_save_failed = "Gagal menyimpan: %s"
+
+status_stopped = "Dihentikan"
+status_running = "Berjalan"
+status_start_failed = "Gagal memulai"
+status_conn_failed = "Gagal terhubung"
+
+log_startup = "Memulai FrpGUI (pemeriksaan mandiri)"
+log_frpc_found = "frpc ditemukan: %s"
+log_frpc_missing_warn = "Peringatan: frpc tidak ditemukan - %s"
+log_cfg_loaded = "Konfigurasi dimuat: %s"
+log_cfg_default = "%s tidak ditemukan, konfigurasi default dimuat"
+log_stopping = "Menghentikan frpc..."
+log_starting = "Memulai frpc..."
+log_start_failed = "Gagal memulai: %s"
+log_op_failed = "Operasi gagal: %s"
+log_imported = "Konfigurasi diimpor: %s"
+log_exported = "Konfigurasi diekspor: %s"
+log_saved = "Konfigurasi disimpan: %s"
+log_cfg_err = "Kesalahan memuat konfigurasi: %s"
+log_copy = "Salin"
+log_copied = "Log disalin ke clipboard"

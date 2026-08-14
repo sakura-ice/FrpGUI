@@ -1,0 +1,88 @@
+# FrpGUI 인터페이스 언어 팩(한국어).
+# 새 언어 추가: 이 파일을 lang/<언어코드>.toml 로 복사해 오른쪽 값을 번역하세요.
+# 메뉴에 자동으로 표시됩니다. 왼쪽 키 이름은 고정이며 코드는 키 이름만 참조합니다.
+
+app_title = "FrpGUI - v1.0"
+
+menu_font = "글꼴"
+menu_language = "언어"
+menu_help = "도움말"
+menu_about = "정보"
+lang_reload = "다시 로드"
+
+lang_name = "한국어"
+
+font_picker_title = "글꼴 선택"
+font_select = "글꼴 선택…"
+font_system = "시스템 기본값"
+font_current = "(현재)"
+
+about_title = "FrpGUI"
+about_version = "버전 1.0.0"
+about_desc = "frpc 그래픽 설정 및 관리 도구"
+about_copyright = "© 2026 FrpGUI · MIT License"
+about_close = "닫기"
+
+tray_main = "메인 창"
+tray_start = "시작"
+tray_stop = "중지"
+tray_exit = "종료"
+
+menu_import = "가져오기"
+menu_export = "내보내기"
+menu_save = "저장"
+menu_add_proxy = "추가"
+
+start = "시작"
+stop = "중지"
+status_prefix = "상태: "
+
+server_title = "서버 설정"
+server_addr = "서버 주소"
+server_port = "서버 포트"
+token = "토큰"
+save_config = "저장"
+
+proxy_list_title = "프록시 목록"
+add = "추가"
+proxy_editor_title = "세부 정보"
+select_proxy_hint = "선택 또는 추가"
+f_name = "이름"
+f_type = "프로토콜"
+f_local_ip = "로컬 IP"
+f_local_port = "로컬 포트"
+f_remote_port = "원격 포트"
+f_subdomain = "서브도메인"
+delete_proxy = "삭제"
+
+log_title = "실행 로그"
+
+dlg_import_title = "설정 가져오기"
+dlg_export_title = "설정 내보내기"
+
+status_loaded_title = "로드됨: "
+status_default_cfg = "기본 설정"
+status_import_failed = "가져오기 실패: %s"
+status_export_failed = "내보내기 실패: %s"
+status_save_failed = "저장 실패: %s"
+
+status_stopped = "중지됨"
+status_running = "실행 중"
+status_start_failed = "시작 실패"
+status_conn_failed = "연결 실패"
+
+log_startup = "FrpGUI 시작(자체 점검)"
+log_frpc_found = "frpc 위치 확인됨: %s"
+log_frpc_missing_warn = "경고: frpc를 찾을 수 없음 - %s"
+log_cfg_loaded = "설정 로드됨: %s"
+log_cfg_default = "%s을(를) 찾을 수 없어 기본 설정을 로드했습니다"
+log_stopping = "frpc를 중지하는 중..."
+log_starting = "frpc를 시작하는 중..."
+log_start_failed = "시작 실패: %s"
+log_op_failed = "작업 실패: %s"
+log_imported = "설정 가져옴: %s"
+log_exported = "설정 내보냄: %s"
+log_saved = "설정 저장됨: %s"
+log_cfg_err = "설정 로드 오류: %s"
+log_copy = "복사"
+log_copied = "로그를 클립보드에 복사했습니다"

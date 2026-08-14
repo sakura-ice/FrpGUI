@@ -1,0 +1,106 @@
+# FrpGUI 介面語言包（繁體中文）。
+# 做多語言：複製本檔案為 lang/<語言碼>.toml 並翻譯右側值，
+# 透過環境變數 FRPGUI_LANG=<語言碼> 切換（如 FRPGUI_LANG=en）。
+# 鍵名（左側）保持穩定，程式只引用鍵名，不寫死文案。
+
+app_title = "FrpGUI - v1.0"
+
+# 頂部選單列（僅三個：字體 / 語言 / 說明）
+menu_font = "字體"
+menu_language = "語言"
+menu_help = "說明"
+menu_about = "關於"
+lang_reload = "重新載入"
+
+# 語言包自身的顯示名（語言選單用它列出，永遠可讀）；新增語言包時改這裡即可。
+# The pack's own display name (used by the language menu so it's always readable); set this
+# when adding a new language pack.
+lang_name = "繁體中文"
+
+# 字體選擇：開啟彈窗列出系統全部字體（動態列舉），可恢復「系統預設」。
+# Font: open a dialog listing every system font (dynamic); can restore "System Default".
+font_picker_title = "選擇字體"
+font_select = "選擇字體…"
+font_system = "系統預設"
+font_current = "（當前）"
+
+# 關於彈窗
+about_title = "FrpGUI"
+about_version = "版本 1.0.0"
+about_desc = "frpc 的圖形化配置與管理工具"
+about_copyright = "© 2026 FrpGUI · MIT License"
+about_close = "關閉"
+
+# 系統托盤右鍵選單（Windows：執行中關閉→最小化到托盤）
+tray_main = "主介面"
+tray_start = "啟動"
+tray_stop = "停止"
+tray_exit = "結束"
+
+# 控制區按鈕（匯入/匯出/儲存/新增代理）
+menu_import = "匯入"
+menu_export = "匯出"
+menu_save = "儲存"
+menu_add_proxy = "新增"
+
+# 控制區
+start = "啟動"
+stop = "停止"
+status_prefix = "狀態："
+
+# 伺服器配置
+server_title = "伺服器配置"
+server_addr = "伺服器位址"
+server_port = "伺服器連接埠"
+token = "Token"
+save_config = "儲存"
+
+# 代理清單 / 詳情
+proxy_list_title = "代理清單"
+add = "新增"
+proxy_editor_title = "詳情"
+select_proxy_hint = "選擇或新增代理"
+f_name = "名稱"
+f_type = "網路協定"
+f_local_ip = "本機 IP"
+f_local_port = "本機連接埠"
+f_remote_port = "遠端連接埠"
+f_subdomain = "子網域"
+delete_proxy = "刪除"
+
+# 執行日誌
+log_title = "執行日誌"
+
+# 檔案選擇對話框標題
+dlg_import_title = "匯入配置"
+dlg_export_title = "匯出配置"
+
+# 控制區狀態文案
+status_loaded_title = "已載入："       # 第二行標題（黑色）；後面跟隨已載入的設定檔名稱
+status_default_cfg = "預設配置"         # 未找到設定檔時的佔位名（顯示為「已載入：預設配置」）
+status_import_failed = "匯入失敗：%s"   # 同時寫入日誌
+status_export_failed = "匯出失敗：%s"   # 同時寫入日誌
+status_save_failed = "儲存失敗：%s"     # 同時寫入日誌
+
+# frpc 執行狀態碼（依目前語言翻譯；詳情為技術錯誤資訊，不翻譯）
+status_stopped = "已停止"
+status_running = "執行中"
+status_start_failed = "啟動失敗"
+status_conn_failed = "連線失敗"
+
+# 程式日誌文案（%s 為佔位符）
+log_startup = "FrpGUI 啟動（自我檢測）"
+log_frpc_found = "已定位 frpc：%s"
+log_frpc_missing_warn = "警告：未找到 frpc - %s"
+log_cfg_loaded = "已載入配置：%s"
+log_cfg_default = "未找到 %s，已載入預設配置"
+log_stopping = "正在停止 frpc..."
+log_starting = "正在啟動 frpc..."
+log_start_failed = "啟動失敗：%s"
+log_op_failed = "操作失敗：%s"
+log_imported = "已匯入配置：%s"
+log_exported = "已匯出配置：%s"
+log_saved = "已儲存配置：%s"
+log_cfg_err = "配置載入錯誤：%s"
+log_copy = "複製"
+log_copied = "已複製日誌到剪貼簿"

@@ -1,0 +1,89 @@
+# Pacote de idioma da interface do FrpGUI (Português).
+# Para adicionar um idioma: copie este arquivo como lang/<código>.toml e traduza os valores à
+# direita. Ele aparecerá automaticamente no menu. As chaves à esquerda são fixas e o código
+# referencia apenas as chaves.
+
+app_title = "FrpGUI - v1.0"
+
+menu_font = "Fonte"
+menu_language = "Idioma"
+menu_help = "Ajuda"
+menu_about = "Sobre"
+lang_reload = "Recarregar"
+
+lang_name = "Português"
+
+font_picker_title = "Selecionar fonte"
+font_select = "Selecionar fonte…"
+font_system = "Padrão do sistema"
+font_current = "(atual)"
+
+about_title = "FrpGUI"
+about_version = "Versão 1.0.0"
+about_desc = "Ferramenta gráfica de configuração e gerenciamento do frpc"
+about_copyright = "© 2026 FrpGUI · MIT License"
+about_close = "Fechar"
+
+tray_main = "Janela principal"
+tray_start = "Iniciar"
+tray_stop = "Parar"
+tray_exit = "Sair"
+
+menu_import = "Importar"
+menu_export = "Exportar"
+menu_save = "Salvar"
+menu_add_proxy = "Adicionar"
+
+start = "Iniciar"
+stop = "Parar"
+status_prefix = "Estado: "
+
+server_title = "Configuração do servidor"
+server_addr = "Endereço do servidor"
+server_port = "Porta do servidor"
+token = "Token"
+save_config = "Salvar"
+
+proxy_list_title = "Lista de proxies"
+add = "Adicionar"
+proxy_editor_title = "Detalhes"
+select_proxy_hint = "Selecione ou adicione"
+f_name = "Nome"
+f_type = "Protocolo"
+f_local_ip = "IP local"
+f_local_port = "Porta local"
+f_remote_port = "Porta remota"
+f_subdomain = "Subdomínio"
+delete_proxy = "Excluir"
+
+log_title = "Registro de execução"
+
+dlg_import_title = "Importar configuração"
+dlg_export_title = "Exportar configuração"
+
+status_loaded_title = "Carregado: "
+status_default_cfg = "Configuração padrão"
+status_import_failed = "Falha ao importar: %s"
+status_export_failed = "Falha ao exportar: %s"
+status_save_failed = "Falha ao salvar: %s"
+
+status_stopped = "Parado"
+status_running = "Em execução"
+status_start_failed = "Falha ao iniciar"
+status_conn_failed = "Falha de conexão"
+
+log_startup = "Inicialização do FrpGUI (autoteste)"
+log_frpc_found = "frpc localizado: %s"
+log_frpc_missing_warn = "Aviso: frpc não encontrado - %s"
+log_cfg_loaded = "Configuração carregada: %s"
+log_cfg_default = "%s não encontrado, configuração padrão carregada"
+log_stopping = "Parando frpc..."
+log_starting = "Iniciando frpc..."
+log_start_failed = "Falha ao iniciar: %s"
+log_op_failed = "Falha na operação: %s"
+log_imported = "Configuração importada: %s"
+log_exported = "Configuração exportada: %s"
+log_saved = "Configuração salva: %s"
+log_cfg_err = "Erro ao carregar configuração: %s"
+log_copy = "Copiar"
+log_copied = "Registro copiado para a área de transferência"

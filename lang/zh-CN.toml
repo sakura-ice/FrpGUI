@@ -38,10 +38,10 @@ tray_stop = "停止"
 tray_exit = "退出"
 
 # 控制区按钮（导入/导出/保存/新增代理）
-menu_import = "导入配置"
-menu_export = "导出配置"
-menu_save = "保存配置"
-menu_add_proxy = "新增代理"
+menu_import = "导入"
+menu_export = "导出"
+menu_save = "保存"
+menu_add_proxy = "新增"
 
 # 控制区
 start = "启动"
@@ -53,27 +53,27 @@ server_title = "服务器配置"
 server_addr = "服务端地址"
 server_port = "服务端端口"
 token = "Token"
-save_config = "保存配置"
+save_config = "保存"
 
 # 代理列表 / 详情
 proxy_list_title = "代理列表"
 add = "新增"
-proxy_editor_title = "代理详情"
-select_proxy_hint = "请选择或新增一个代理"
+proxy_editor_title = "详情"
+select_proxy_hint = "选择或新增代理"
 f_name = "名称"
 f_type = "网络协议"
 f_local_ip = "本地IP"
 f_local_port = "本地端口"
 f_remote_port = "远程端口"
 f_subdomain = "子域名"
-delete_proxy = "删除代理"
+delete_proxy = "删除"
 
 # 运行日志
 log_title = "运行日志"
 
 # 文件选择对话框标题
-dlg_import_title = "导入 frpc 配置"
-dlg_export_title = "导出 frpc 配置"
+dlg_import_title = "导入配置"
+dlg_export_title = "导出配置"
 
 # 控制区状态文案
 status_loaded_title = "已加载："       # 第二行标题（黑色）；后面跟随已加载的配置文件名

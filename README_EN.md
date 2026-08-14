@@ -27,8 +27,10 @@
 - **Import / Export config**: import or export `frpc.toml` via a file dialog.
 - **System tray (Windows)**: the close button minimizes to the tray; single/double-click the tray icon
   restores the window; the right-click menu has "Main window / Start / Stop / Exit".
-- **Multi-language**: built-in Simplified Chinese and English; language packs are drop-in and can be
-  hot-switched from the "Language" menu.
+- **Multi-language**: ships with 16 languages (Simplified Chinese / Traditional Chinese / English /
+  Japanese / Korean / Spanish / Italian / Russian / French / German / Portuguese / Arabic /
+  Vietnamese / Indonesian / Thai / Turkish); language packs are drop-in and can be hot-switched
+  from the "Language" menu.
 - **Font picker**: dynamically enumerates every system font, with a one-click "System Default".
 
 ---

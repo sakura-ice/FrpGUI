@@ -1,0 +1,89 @@
+# FrpGUI arayüz dil paketi (Türkçe).
+# Dil eklemek için: bu dosyayı lang/<kod>.toml olarak kopyalayın ve sağdaki değerleri çevirin.
+# Menüde otomatik olarak görünecektir. Soldaki anahtarlar sabittir ve kod yalnızca anahtarlara
+# referans verir.
+
+app_title = "FrpGUI - v1.0"
+
+menu_font = "Yazı tipi"
+menu_language = "Dil"
+menu_help = "Yardım"
+menu_about = "Hakkında"
+lang_reload = "Yeniden yükle"
+
+lang_name = "Türkçe"
+
+font_picker_title = "Yazı tipi seç"
+font_select = "Yazı tipi seç…"
+font_system = "Sistem varsayılanı"
+font_current = "(geçerli)"
+
+about_title = "FrpGUI"
+about_version = "Sürüm 1.0.0"
+about_desc = "frpc için grafiksel yapılandırma ve yönetim aracı"
+about_copyright = "© 2026 FrpGUI · MIT License"
+about_close = "Kapat"
+
+tray_main = "Ana pencere"
+tray_start = "Başlat"
+tray_stop = "Durdur"
+tray_exit = "Çık"
+
+menu_import = "İçe aktar"
+menu_export = "Dışa aktar"
+menu_save = "Kaydet"
+menu_add_proxy = "Ekle"
+
+start = "Başlat"
+stop = "Durdur"
+status_prefix = "Durum: "
+
+server_title = "Sunucu yapılandırması"
+server_addr = "Sunucu adresi"
+server_port = "Sunucu portu"
+token = "Jeton"
+save_config = "Kaydet"
+
+proxy_list_title = "Vekil listesi"
+add = "Ekle"
+proxy_editor_title = "Ayrıntılar"
+select_proxy_hint = "Seçin veya ekleyin"
+f_name = "Ad"
+f_type = "Protokol"
+f_local_ip = "Yerel IP"
+f_local_port = "Yerel port"
+f_remote_port = "Uzak port"
+f_subdomain = "Alt alan adı"
+delete_proxy = "Sil"
+
+log_title = "Çalıştırma günlüğü"
+
+dlg_import_title = "Yapılandırmayı içe aktar"
+dlg_export_title = "Yapılandırmayı dışa aktar"
+
+status_loaded_title = "Yüklendi: "
+status_default_cfg = "Varsayılan yapılandırma"
+status_import_failed = "İçe aktarma başarısız: %s"
+status_export_failed = "Dışa aktarma başarısız: %s"
+status_save_failed = "Kaydetme başarısız: %s"
+
+status_stopped = "Durduruldu"
+status_running = "Çalışıyor"
+status_start_failed = "Başlatma başarısız"
+status_conn_failed = "Bağlantı başarısız"
+
+log_startup = "FrpGUI başlatılıyor (otomatik test)"
+log_frpc_found = "frpc bulundu: %s"
+log_frpc_missing_warn = "Uyarı: frpc bulunamadı - %s"
+log_cfg_loaded = "Yapılandırma yüklendi: %s"
+log_cfg_default = "%s bulunamadı, varsayılan yapılandırma yüklendi"
+log_stopping = "frpc durduruluyor..."
+log_starting = "frpc başlatılıyor..."
+log_start_failed = "Başlatma başarısız: %s"
+log_op_failed = "İşlem başarısız: %s"
+log_imported = "Yapılandırma içe aktarıldı: %s"
+log_exported = "Yapılandırma dışa aktarıldı: %s"
+log_saved = "Yapılandırma kaydedildi: %s"
+log_cfg_err = "Yapılandırma yükleme hatası: %s"
+log_copy = "Kopyala"
+log_copied = "Günlük panoya kopyalandı"

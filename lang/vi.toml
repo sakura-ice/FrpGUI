@@ -1,0 +1,88 @@
+# Gói ngôn ngữ giao diện FrpGUI (Tiếng Việt).
+# Để thêm ngôn ngữ: sao chép tệp này thành lang/<mã>.toml và dịch các giá trị bên phải.
+# Nó sẽ tự động xuất hiện trong menu. Các khóa bên trái cố định và mã chỉ tham chiếu khóa.
+
+app_title = "FrpGUI - v1.0"
+
+menu_font = "Phông chữ"
+menu_language = "Ngôn ngữ"
+menu_help = "Trợ giúp"
+menu_about = "Giới thiệu"
+lang_reload = "Tải lại"
+
+lang_name = "Tiếng Việt"
+
+font_picker_title = "Chọn phông chữ"
+font_select = "Chọn phông chữ…"
+font_system = "Mặc định hệ thống"
+font_current = "(hiện tại)"
+
+about_title = "FrpGUI"
+about_version = "Phiên bản 1.0.0"
+about_desc = "Công cụ cấu hình và quản lý đồ họa cho frpc"
+about_copyright = "© 2026 FrpGUI · MIT License"
+about_close = "Đóng"
+
+tray_main = "Cửa sổ chính"
+tray_start = "Khởi chạy"
+tray_stop = "Dừng"
+tray_exit = "Thoát"
+
+menu_import = "Nhập"
+menu_export = "Xuất"
+menu_save = "Lưu"
+menu_add_proxy = "Thêm"
+
+start = "Khởi chạy"
+stop = "Dừng"
+status_prefix = "Trạng thái: "
+
+server_title = "Cấu hình máy chủ"
+server_addr = "Địa chỉ máy chủ"
+server_port = "Cổng máy chủ"
+token = "Mã thông báo"
+save_config = "Lưu"
+
+proxy_list_title = "Danh sách proxy"
+add = "Thêm"
+proxy_editor_title = "Chi tiết"
+select_proxy_hint = "Chọn hoặc thêm"
+f_name = "Tên"
+f_type = "Giao thức"
+f_local_ip = "IP cục bộ"
+f_local_port = "Cổng cục bộ"
+f_remote_port = "Cổng từ xa"
+f_subdomain = "Tên miền phụ"
+delete_proxy = "Xóa"
+
+log_title = "Nhật ký thực thi"
+
+dlg_import_title = "Nhập cấu hình"
+dlg_export_title = "Xuất cấu hình"
+
+status_loaded_title = "Đã tải: "
+status_default_cfg = "Cấu hình mặc định"
+status_import_failed = "Nhập thất bại: %s"
+status_export_failed = "Xuất thất bại: %s"
+status_save_failed = "Lưu thất bại: %s"
+
+status_stopped = "Đã dừng"
+status_running = "Đang chạy"
+status_start_failed = "Khởi chạy thất bại"
+status_conn_failed = "Kết nối thất bại"
+
+log_startup = "Khởi động FrpGUI (tự kiểm tra)"
+log_frpc_found = "Đã tìm thấy frpc: %s"
+log_frpc_missing_warn = "Cảnh báo: không tìm thấy frpc - %s"
+log_cfg_loaded = "Đã tải cấu hình: %s"
+log_cfg_default = "Không tìm thấy %s, đã tải cấu hình mặc định"
+log_stopping = "Đang dừng frpc..."
+log_starting = "Đang khởi chạy frpc..."
+log_start_failed = "Khởi chạy thất bại: %s"
+log_op_failed = "Thao tác thất bại: %s"
+log_imported = "Đã nhập cấu hình: %s"
+log_exported = "Đã xuất cấu hình: %s"
+log_saved = "Đã lưu cấu hình: %s"
+log_cfg_err = "Lỗi tải cấu hình: %s"
+log_copy = "Sao chép"
+log_copied = "Đã sao chép nhật ký vào clipboard"

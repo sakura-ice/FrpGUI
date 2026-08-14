@@ -1,0 +1,88 @@
+# حزمة لغة واجهة FrpGUI (العربية).
+# لإضافة لغة: انسخ هذا الملف باسم lang/<الرمز>.toml وترجم القيم على اليمين.
+# ستظهر تلقائيًا في القائمة. مفاتيح اليسار ثابتة والكود يشير إلى المفاتيح فقط.
+
+app_title = "FrpGUI - v1.0"
+
+menu_font = "الخط"
+menu_language = "اللغة"
+menu_help = "مساعدة"
+menu_about = "حول"
+lang_reload = "إعادة تحميل"
+
+lang_name = "العربية"
+
+font_picker_title = "اختيار الخط"
+font_select = "اختيار الخط…"
+font_system = "افتراضي النظام"
+font_current = "(الحالي)"
+
+about_title = "FrpGUI"
+about_version = "الإصدار 1.0.0"
+about_desc = "أداة رسومية لإعداد وإدارة frpc"
+about_copyright = "© 2026 FrpGUI · MIT License"
+about_close = "إغلاق"
+
+tray_main = "النافذة الرئيسية"
+tray_start = "بدء"
+tray_stop = "إيقاف"
+tray_exit = "خروج"
+
+menu_import = "استيراد"
+menu_export = "تصدير"
+menu_save = "حفظ"
+menu_add_proxy = "إضافة"
+
+start = "بدء"
+stop = "إيقاف"
+status_prefix = "الحالة: "
+
+server_title = "إعدادات الخادم"
+server_addr = "عنوان الخادم"
+server_port = "منفذ الخادم"
+token = "الرمز"
+save_config = "حفظ"
+
+proxy_list_title = "قائمة الوكلاء"
+add = "إضافة"
+proxy_editor_title = "تفاصيل"
+select_proxy_hint = "اختر أو أضف"
+f_name = "الاسم"
+f_type = "البروتوكول"
+f_local_ip = "IP المحلي"
+f_local_port = "المنفذ المحلي"
+f_remote_port = "المنفذ البعيد"
+f_subdomain = "المجال الفرعي"
+delete_proxy = "حذف"
+
+log_title = "سجل التشغيل"
+
+dlg_import_title = "استيراد الإعدادات"
+dlg_export_title = "تصدير الإعدادات"
+
+status_loaded_title = "تم التحميل: "
+status_default_cfg = "الإعدادات الافتراضية"
+status_import_failed = "فشل الاستيراد: %s"
+status_export_failed = "فشل التصدير: %s"
+status_save_failed = "فشل الحفظ: %s"
+
+status_stopped = "متوقف"
+status_running = "قيد التشغيل"
+status_start_failed = "فشل البدء"
+status_conn_failed = "فشل الاتصال"
+
+log_startup = "بدء تشغيل FrpGUI (فحص ذاتي)"
+log_frpc_found = "تم العثور على frpc: %s"
+log_frpc_missing_warn = "تحذير: لم يتم العثور على frpc - %s"
+log_cfg_loaded = "تم تحميل الإعدادات: %s"
+log_cfg_default = "لم يتم العثور على %s، تم تحميل الإعدادات الافتراضية"
+log_stopping = "جارٍ إيقاف frpc..."
+log_starting = "جارٍ بدء frpc..."
+log_start_failed = "فشل البدء: %s"
+log_op_failed = "فشل العملية: %s"
+log_imported = "تم استيراد الإعدادات: %s"
+log_exported = "تم تصدير الإعدادات: %s"
+log_saved = "تم حفظ الإعدادات: %s"
+log_cfg_err = "خطأ في تحميل الإعدادات: %s"
+log_copy = "نسخ"
+log_copied = "تم نسخ السجل إلى الحافظة"

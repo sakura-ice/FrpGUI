@@ -1,0 +1,88 @@
+# FrpGUI インターフェイス言語パック(日本語).
+# 言語を追加: このファイルを lang/<言語コード>.toml としてコピーし、右側の値を翻訳してください。
+# メニューに自動的に表示されます。左側のキー名は固定で、コードはキー名のみを参照します。
+
+app_title = "FrpGUI - v1.0"
+
+menu_font = "フォント"
+menu_language = "言語"
+menu_help = "ヘルプ"
+menu_about = "情報"
+lang_reload = "再読み込み"
+
+lang_name = "日本語"
+
+font_picker_title = "フォントの選択"
+font_select = "フォントを選択…"
+font_system = "システム標準"
+font_current = "（現在）"
+
+about_title = "FrpGUI"
+about_version = "バージョン 1.0.0"
+about_desc = "frpc のグラフィカルな設定・管理ツール"
+about_copyright = "© 2026 FrpGUI · MIT License"
+about_close = "閉じる"
+
+tray_main = "メイン画面"
+tray_start = "開始"
+tray_stop = "停止"
+tray_exit = "終了"
+
+menu_import = "インポート"
+menu_export = "エクスポート"
+menu_save = "保存"
+menu_add_proxy = "追加"
+
+start = "開始"
+stop = "停止"
+status_prefix = "状態: "
+
+server_title = "サーバー設定"
+server_addr = "サーバーアドレス"
+server_port = "サーバーポート"
+token = "トークン"
+save_config = "保存"
+
+proxy_list_title = "プロキシ一覧"
+add = "追加"
+proxy_editor_title = "詳細"
+select_proxy_hint = "選択または追加"
+f_name = "名前"
+f_type = "プロトコル"
+f_local_ip = "ローカルIP"
+f_local_port = "ローカルポート"
+f_remote_port = "リモートポート"
+f_subdomain = "サブドメイン"
+delete_proxy = "削除"
+
+log_title = "実行ログ"
+
+dlg_import_title = "設定をインポート"
+dlg_export_title = "設定をエクスポート"
+
+status_loaded_title = "読み込み済み: "
+status_default_cfg = "デフォルト設定"
+status_import_failed = "インポート失敗: %s"
+status_export_failed = "エクスポート失敗: %s"
+status_save_failed = "保存失敗: %s"
+
+status_stopped = "停止中"
+status_running = "実行中"
+status_start_failed = "開始失敗"
+status_conn_failed = "接続失敗"
+
+log_startup = "FrpGUI 起動（自己診断）"
+log_frpc_found = "frpc を検出: %s"
+log_frpc_missing_warn = "警告: frpc が見つかりません - %s"
+log_cfg_loaded = "設定を読み込みました: %s"
+log_cfg_default = "%s が見つからないためデフォルト設定を読み込みました"
+log_stopping = "frpc を停止しています..."
+log_starting = "frpc を開始しています..."
+log_start_failed = "開始失敗: %s"
+log_op_failed = "操作失敗: %s"
+log_imported = "設定をインポートしました: %s"
+log_exported = "設定をエクスポートしました: %s"
+log_saved = "設定を保存しました: %s"
+log_cfg_err = "設定読み込みエラー: %s"
+log_copy = "コピー"
+log_copied = "ログをクリップボードにコピーしました"

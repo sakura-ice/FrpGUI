@@ -1,0 +1,88 @@
+# แพ็กเกจภาษาส่วนต่อประสาน FrpGUI (ไทย).
+# เพื่อเพิ่มภาษา: คัดลอกไฟล์นี้เป็น lang/<รหัส>.toml และแปลค่าทางขวา
+# จะปรากฏในเมนูโดยอัตโนมัติ คีย์ด้านซ้ายคงที่และโค้ดอ้างอิงเฉพาะคีย์
+
+app_title = "FrpGUI - v1.0"
+
+menu_font = "แบบอักษร"
+menu_language = "ภาษา"
+menu_help = "ช่วยเหลือ"
+menu_about = "เกี่ยวกับ"
+lang_reload = "โหลดใหม่"
+
+lang_name = "ไทย"
+
+font_picker_title = "เลือกแบบอักษร"
+font_select = "เลือกแบบอักษร…"
+font_system = "ค่าเริ่มต้นของระบบ"
+font_current = "(ปัจจุบัน)"
+
+about_title = "FrpGUI"
+about_version = "เวอร์ชัน 1.0.0"
+about_desc = "เครื่องมือกราฟิกสำหรับตั้งค่าและจัดการ frpc"
+about_copyright = "© 2026 FrpGUI · MIT License"
+about_close = "ปิด"
+
+tray_main = "หน้าต่างหลัก"
+tray_start = "เริ่ม"
+tray_stop = "หยุด"
+tray_exit = "ออก"
+
+menu_import = "นำเข้า"
+menu_export = "ส่งออก"
+menu_save = "บันทึก"
+menu_add_proxy = "เพิ่ม"
+
+start = "เริ่ม"
+stop = "หยุด"
+status_prefix = "สถานะ: "
+
+server_title = "การตั้งค่าเซิร์ฟเวอร์"
+server_addr = "ที่อยู่เซิร์ฟเวอร์"
+server_port = "พอร์ตเซิร์ฟเวอร์"
+token = "โทเค็น"
+save_config = "บันทึก"
+
+proxy_list_title = "รายการพรอกซี"
+add = "เพิ่ม"
+proxy_editor_title = "รายละเอียด"
+select_proxy_hint = "เลือกหรือเพิ่ม"
+f_name = "ชื่อ"
+f_type = "โปรโตคอล"
+f_local_ip = "IP ภายใน"
+f_local_port = "พอร์ตภายใน"
+f_remote_port = "พอร์ตระยะไกล"
+f_subdomain = "ซับโดเมน"
+delete_proxy = "ลบ"
+
+log_title = "บันทึกการทำงาน"
+
+dlg_import_title = "นำเข้าการตั้งค่า"
+dlg_export_title = "ส่งออกการตั้งค่า"
+
+status_loaded_title = "โหลดแล้ว: "
+status_default_cfg = "การตั้งค่าเริ่มต้น"
+status_import_failed = "นำเข้าล้มเหลว: %s"
+status_export_failed = "ส่งออกล้มเหลว: %s"
+status_save_failed = "บันทึกล้มเหลว: %s"
+
+status_stopped = "หยุดแล้ว"
+status_running = "กำลังทำงาน"
+status_start_failed = "เริ่มล้มเหลว"
+status_conn_failed = "เชื่อมต่อล้มเหลว"
+
+log_startup = "เริ่ม FrpGUI (ตรวจสอบตนเอง)"
+log_frpc_found = "พบ frpc: %s"
+log_frpc_missing_warn = "คำเตือน: ไม่พบ frpc - %s"
+log_cfg_loaded = "โหลดการตั้งค่าแล้ว: %s"
+log_cfg_default = "ไม่พบ %s โหลดการตั้งค่าเริ่มต้นแล้ว"
+log_stopping = "กำลังหยุด frpc..."
+log_starting = "กำลังเริ่ม frpc..."
+log_start_failed = "เริ่มล้มเหลว: %s"
+log_op_failed = "การดำเนินการล้มเหลว: %s"
+log_imported = "นำเข้าการตั้งค่าแล้ว: %s"
+log_exported = "ส่งออกการตั้งค่าแล้ว: %s"
+log_saved = "บันทึกการตั้งค่าแล้ว: %s"
+log_cfg_err = "ข้อผิดพลาดในการโหลดการตั้งค่า: %s"
+log_copy = "คัดลอก"
+log_copied = "คัดลอกบันทึกไปยังคลิปบอร์ดแล้ว"

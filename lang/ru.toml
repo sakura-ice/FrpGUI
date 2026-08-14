@@ -1,0 +1,88 @@
+# Языковой пакет интерфейса FrpGUI (Русский).
+# Чтобы добавить язык: скопируйте этот файл как lang/<код>.toml и переведите значения справа.
+# Он автоматически появится в меню. Ключи слева фиксированы, код ссылается только на ключи.
+
+app_title = "FrpGUI - v1.0"
+
+menu_font = "Шрифт"
+menu_language = "Язык"
+menu_help = "Справка"
+menu_about = "О программе"
+lang_reload = "Перезагрузить"
+
+lang_name = "Русский"
+
+font_picker_title = "Выбрать шрифт"
+font_select = "Выбрать шрифт…"
+font_system = "Системный по умолчанию"
+font_current = "(текущий)"
+
+about_title = "FrpGUI"
+about_version = "Версия 1.0.0"
+about_desc = "Графический инструмент настройки и управления frpc"
+about_copyright = "© 2026 FrpGUI · MIT License"
+about_close = "Закрыть"
+
+tray_main = "Главное окно"
+tray_start = "Запустить"
+tray_stop = "Остановить"
+tray_exit = "Выход"
+
+menu_import = "Импорт"
+menu_export = "Экспорт"
+menu_save = "Сохранить"
+menu_add_proxy = "Добавить"
+
+start = "Запустить"
+stop = "Остановить"
+status_prefix = "Статус: "
+
+server_title = "Настройки сервера"
+server_addr = "Адрес сервера"
+server_port = "Порт сервера"
+token = "Токен"
+save_config = "Сохранить"
+
+proxy_list_title = "Список прокси"
+add = "Добавить"
+proxy_editor_title = "Сведения"
+select_proxy_hint = "Выберите или добавьте"
+f_name = "Имя"
+f_type = "Протокол"
+f_local_ip = "Локальный IP"
+f_local_port = "Локальный порт"
+f_remote_port = "Удалённый порт"
+f_subdomain = "Поддомен"
+delete_proxy = "Удалить"
+
+log_title = "Журнал выполнения"
+
+dlg_import_title = "Импорт конфигурации"
+dlg_export_title = "Экспорт конфигурации"
+
+status_loaded_title = "Загружено: "
+status_default_cfg = "Конфигурация по умолчанию"
+status_import_failed = "Ошибка импорта: %s"
+status_export_failed = "Ошибка экспорта: %s"
+status_save_failed = "Ошибка сохранения: %s"
+
+status_stopped = "Остановлен"
+status_running = "Работает"
+status_start_failed = "Ошибка запуска"
+status_conn_failed = "Ошибка подключения"
+
+log_startup = "Запуск FrpGUI (самопроверка)"
+log_frpc_found = "frpc обнаружен: %s"
+log_frpc_missing_warn = "Предупреждение: frpc не найден - %s"
+log_cfg_loaded = "Конфигурация загружена: %s"
+log_cfg_default = "%s не найден, загружена конфигурация по умолчанию"
+log_stopping = "Остановка frpc..."
+log_starting = "Запуск frpc..."
+log_start_failed = "Ошибка запуска: %s"
+log_op_failed = "Ошибка операции: %s"
+log_imported = "Конфигурация импортирована: %s"
+log_exported = "Конфигурация экспортирована: %s"
+log_saved = "Конфигурация сохранена: %s"
+log_cfg_err = "Ошибка загрузки конфигурации: %s"
+log_copy = "Копировать"
+log_copied = "Журнал скопирован в буфер обмена"
