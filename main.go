@@ -97,25 +97,47 @@ type ioResult struct {
 // ioCh safely hands file-selection results back to the GUI main thread.
 var ioCh = make(chan ioResult, 1)
 
+// appLang 记录当前界面语言（"zh-CN" / "en"），供语言菜单切换与热重载使用。
+// appLang records the active UI language ("zh-CN" / "en") for the language menu's
+// switching and hot-reload.
+var appLang = "zh-CN"
+
+// setLang 切换并热重载界面语言包（无需重启程序）。
+// setLang switches to and hot-reloads the given UI language without restarting the app.
+func setLang(l string) {
+	appLang = l
+	loadLang(appLang)
+	RequestNextFrame()
+}
+
+// reloadLang 重新载入当前语言包，用于手动热重载（编辑 lang 文件后即时生效）。
+// reloadLang re-reads the current language pack for a manual hot-reload (e.g. after
+// editing a lang file on disk).
+func reloadLang() {
+	loadLang(appLang)
+	RequestNextFrame()
+}
+
 func main() {
 	// 载入界面语言包：默认 zh-CN，可用环境变量 FRPGUI_LANG 切换（如 en）。
 	// Load the UI language pack: default zh-CN, overridable via FRPGUI_LANG (e.g. "en").
-	lang := os.Getenv("FRPGUI_LANG")
-	if lang == "" {
-		lang = "zh-CN"
+	appLang = os.Getenv("FRPGUI_LANG")
+	if appLang == "" {
+		appLang = "zh-CN"
 	}
-	loadLang(lang)
+	loadLang(appLang)
 
 	cfg, loaded, err := LoadConfig(configPath)
 	appState.cfg = cfg
 	appState.loaded = loaded
 	appState.serverPortBuf = portDisplay(cfg.ServerPort)
-	if err != nil {
-		appState.status = Tf("log_cfg_err", err.Error())
-	} else if loaded {
-		appState.status = Tf("status_loaded", configPath)
+	if loaded {
+		appState.cfgName = filepath.Base(configPath)
 	} else {
-		appState.status = T("status_not_found_default")
+		appState.cfgName = T("status_default_cfg")
+	}
+	if err != nil {
+		pushAppLog(Tf("log_cfg_err", err.Error()))
 	}
 
 	// 设置窗口图标（标题栏/任务栏/Alt-Tab）。必须在 Run 之前调用。
@@ -267,6 +289,21 @@ func MenuBar() {
 		menuBtn(T("menu_help"), func() {
 			menuItemRow(T("menu_about"), func() {
 				pushAppLog(T("log_about"))
+				_mbState.open = false
+			})
+		})
+		menuBtn(T("menu_language"), func() {
+			menuItemRow(T("lang_zh"), func() {
+				setLang("zh-CN")
+				_mbState.open = false
+			})
+			menuItemRow(T("lang_en"), func() {
+				setLang("en")
+				_mbState.open = false
+			})
+			MenuSeparator()
+			menuItemRow(T("lang_reload"), func() {
+				reloadLang()
 				_mbState.open = false
 			})
 		})
@@ -756,10 +793,9 @@ func removeSelected() {
 // saveNow saves the config to frpc.toml and updates the status hint.
 func saveNow() {
 	if err := SaveConfig(configPath, appState.cfg); err != nil {
-		appState.status = Tf("status_save_failed", err.Error())
+		pushAppLog(Tf("status_save_failed", err.Error()))
 		return
 	}
-	appState.status = Tf("status_saved", configPath)
 	pushAppLog(T("log_saved"))
 	appState.loaded = true
 }
