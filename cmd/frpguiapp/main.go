@@ -12,9 +12,7 @@ package main
 
 import (
 	_ "embed"
-	"os"
 	"path/filepath"
-	"runtime"
 
 	app "go.hasen.dev/shirei/app"
 )
@@ -35,19 +33,31 @@ var iconPNG []byte
 const configPath = "frpc.toml"
 
 func main() {
-	// 载入界面语言包：默认 zh-CN，可用环境变量 FRPGUI_LANG 切换（如 en）。
-	// Load the UI language pack: default zh-CN, overridable via FRPGUI_LANG (e.g. "en").
-	appLang = os.Getenv("FRPGUI_LANG")
+	// 初始化并读取用户偏好（语言 + 字体）：优先用持久化选择，否则按操作系统区域推断默认语言。
+	// Init and read user prefs (language + font): prefer the persisted choice, else infer the
+	// default language from the OS locale.
+	initPrefs()
+	p := loadPrefs()
+	appLang = p.Lang
 	if appLang == "" {
+		appLang = detectOSLang()
+	}
+	langs := enumerateLangs()
+	if m := matchLang(appLang, langs); m != "" {
+		appLang = m
+	} else if d := defaultLang(langs); d != "" {
+		appLang = d
+	} else {
 		appLang = "zh-CN"
 	}
 	loadLang(appLang)
 
-	// 默认全局字体：Windows 下 pin 微软雅黑（覆盖完整），其它平台交回 Shirei 默认回退。
-	// Default global font: pin Microsoft YaHei on Windows (full CJK coverage); other
-	// platforms keep Shirei's default fallback.
-	if runtime.GOOS == "windows" {
-		appFontFamily = "Microsoft YaHei"
+	// 默认全局字体：优先偏好，否则平台默认（Windows 钉雅黑，其它交回 Shirei 默认回退链）。
+	// Default global font: prefer prefs, else the platform default (YaHei on Windows, else
+	// Shirei's default fallback chain).
+	appFontFamily = p.Font
+	if appFontFamily == "" {
+		appFontFamily = defaultFontFamily()
 	}
 
 	cfg, loaded, err := LoadConfig(configPath)

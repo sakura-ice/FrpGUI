@@ -9,17 +9,15 @@ menu_font = "Font"
 menu_language = "Language"
 menu_help = "Help"
 menu_about = "About"
-lang_zh = "简体中文"
-lang_en = "English"
 lang_reload = "Reload"
 
-# Font menu: pick & hot-reload the global UI font (family names match installed system fonts)
-font_yahei = "Microsoft YaHei"
-font_simsun = "SimSun"
-font_simhei = "SimHei"
-font_dengxian = "DengXian"
-font_kaiti = "KaiTi"
-font_fangsong = "FangSong"
+# The pack's own display name (used by the language menu so it's always readable); set this
+# when adding a new language pack.
+lang_name = "English"
+
+# Font: open a dialog listing every system font (dynamic); can restore "System Default".
+font_picker_title = "Select Font"
+font_select = "Select Font…"
 font_system = "System Default"
 font_current = " (current)"
 

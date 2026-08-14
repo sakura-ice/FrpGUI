@@ -6,6 +6,8 @@
 package main
 
 import (
+	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -37,22 +39,20 @@ var frpc = newFrpcManager()
 // appFontFamily 当前选中的全局 UI 字体族名（"" = 使用 Shirei 默认回退链）。
 // appFontFamily is the active global UI font family ("" = Shirei's default fallback chain).
 //
-// uiFamilies 返回当前选中的字体族；空字符串表示交回 Shirei 默认回退链。
 // 字体选择是「热载入」的：修改 appFontFamily 后调用 RequestNextFrame 即可即时生效，
-// 因为根容器与下拉浮层每帧重建时会重新读取本函数。
-// uiFamilies returns the currently selected font family; an empty string falls back to
-// Shirei's default chain. Font choice is hot-reloaded: after mutating appFontFamily, a
-// RequestNextFrame re-applies it, since the root container and dropdown rebuild each frame.
+// 因为根容器与下拉浮层每帧重建时会重新读取 uiFamilies()。
+// Font choice is "hot-reloaded": after mutating appFontFamily, a RequestNextFrame re-applies
+// it, since the root container and dropdown rebuild each frame and re-read uiFamilies().
 //
-// uiFamilies 返回界面首选字体族。Shirei 的默认回退链在 Windows 上不含简体中文字体，
-// 中文会掉到日文字体 MS Gothic 导致部分汉字（如「详」）缺失。因此 Windows 下显式
-// 指定「微软雅黑」（系统已注册、覆盖完整）；其他平台交回 Shirei 默认回退
-// （macOS 有 Hiragino/Heiti、Linux 有 Noto，中文正常）。
-// uiFamilies returns the preferred UI font families. Shirei's default fallback chain on
-// Windows lacks a Simplified Chinese font, so CJK glyphs fall back to the Japanese MS Gothic
-// font, which is missing some Han characters (e.g. "详"). On Windows we therefore pin
-// "Microsoft YaHei" (registered, full coverage). Other platforms keep Shirei's default
-// fallback (macOS Hiragino/Heiti, Linux Noto, both render CJK fine).
+// 默认值的取舍见 defaultFontFamily()：仅在 Windows 上钉「微软雅黑」（Shirei 默认回退链
+// 在 Windows 不含简体中文，会掉到日文字体缺字）；其它平台交回 Shirei 默认回退链
+// （macOS 有 Hiragino/Heiti、Linux 有 Noto，中文正常）。不再按 GOOS 写死一长串字体列表——
+// 全部可用字体由 availableFontFamilies() 经 Shirei 的系统字体扫描动态枚举。
+// The default is chosen by defaultFontFamily(): only on Windows do we pin "Microsoft YaHei"
+// (Shirei's default chain lacks Simplified Chinese on Windows and drops glyphs via a JP font);
+// other platforms keep Shirei's default chain (macOS Hiragino/Heiti, Linux Noto, both fine).
+// We no longer hardcode a per-GOOS font list — every available family is enumerated at runtime
+// by availableFontFamilies() via Shirei's system-font scan.
 var appFontFamily string
 
 // uiFamilies 返回当前选中的字体族；空字符串表示交回 Shirei 默认回退链。
@@ -65,11 +65,50 @@ func uiFamilies() []string {
 	return nil
 }
 
-// setFont 热载入指定的全局 UI 字体（family 为空表示恢复 Shirei 默认回退链）。
-// setFont hot-reloads the given global UI font (empty family restores Shirei's default chain).
+// setFont 热载入指定的全局 UI 字体（family 为空表示恢复 Shirei 默认回退链），并持久化选择。
+// setFont hot-reloads the given global UI font (empty family restores Shirei's default chain)
+// and persists the choice.
 func setFont(f string) {
 	appFontFamily = f
+	persistPrefs()
 	RequestNextFrame()
+}
+
+// availableFontFamilies 枚举系统已注册的全部字体族（去重、按字母排序），供字体选择弹窗使用。
+// 数据来自 Shirei 的后台系统字体扫描（AllFontFaces），跨平台且完整——无需我们自己按
+// GOOS 写目录扫描，也不该写死某几个字体。
+// availableFontFamilies enumerates every registered font family (deduplicated, alphabetically
+// sorted) for the font picker. Data comes from Shirei's background system-font scan
+// (AllFontFaces): cross-platform and complete, so we don't hand-roll a GOOS-specific walker
+// or hardcode a few families.
+func availableFontFamilies() []string {
+	faces := AllFontFaces()
+	seen := map[string]bool{}
+	var out []string
+	for _, f := range faces {
+		if f.Family == "" || seen[strings.ToLower(f.Family)] {
+			continue
+		}
+		seen[strings.ToLower(f.Family)] = true
+		out = append(out, f.Family)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// defaultFontFamily 返回平台恰当的默认字体族。仅在 Windows 上钉「微软雅黑」
+// （Shirei 默认回退链在 Windows 不含简体中文，会掉到日文字体导致缺字）；其它平台返回 ""
+// 交回 Shirei 默认回退链（本就覆盖 CJK）。这里只针对 Windows 做一次平台判断——
+// 这是「默认缺字补救」，而非之前那个写死一长串字体菜单的错误做法。
+// defaultFontFamily returns the platform-appropriate default family. Only on Windows do we pin
+// "Microsoft YaHei" (Shirei's default chain lacks Simplified Chinese there and drops glyphs via
+// a JP font); other platforms return "" to keep Shirei's chain (which already covers CJK). This
+// is the targeted Windows glyph-missing workaround, not the old mistake of a hardcoded list.
+func defaultFontFamily() string {
+	if runtime.GOOS == "windows" {
+		return "Microsoft YaHei"
+	}
+	return ""
 }
 
 // uiFontAttrs 返回需要固定在容器上的字体属性（CJK 字体 + 全局字号 13）。
@@ -115,11 +154,13 @@ var ioCh = make(chan ioResult, 1)
 // switching and hot-reload.
 var appLang = "zh-CN"
 
-// setLang 切换并热重载界面语言包（无需重启程序）。
-// setLang switches to and hot-reloads the given UI language without restarting the app.
+// setLang 切换并热重载界面语言包（无需重启程序），并持久化选择。
+// setLang switches to and hot-reloads the given UI language without restarting the app, and
+// persists the choice.
 func setLang(l string) {
 	appLang = l
 	loadLang(appLang)
+	persistPrefs()
 	RequestNextFrame()
 }
 

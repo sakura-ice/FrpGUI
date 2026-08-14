@@ -63,6 +63,7 @@ func RootView() {
 	// Register the About dialog (if open). Popup is drawn in a separate PopupsHost pass, so it
 	// is unaffected by the root container's clipping.
 	aboutPopup()
+	fontPickerPopup()
 }
 
 // ControlPanel 控制区：启动/停止 + 配置状态 + 导入/导出配置。

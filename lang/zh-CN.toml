@@ -10,17 +10,17 @@ menu_font = "字体"
 menu_language = "语言"
 menu_help = "帮助"
 menu_about = "关于"
-lang_zh = "简体中文"
-lang_en = "English"
 lang_reload = "重新载入"
 
-# 字体菜单：选择并热载入全局 UI 字体（family 名对应系统已安装字体）
-font_yahei = "微软雅黑"
-font_simsun = "宋体"
-font_simhei = "黑体"
-font_dengxian = "等线"
-font_kaiti = "楷体"
-font_fangsong = "仿宋"
+# 语言包自身的显示名（语言菜单用它列出，永远可读）；新增语言包时改这里即可。
+# The pack's own display name (used by the language menu so it's always readable); set this
+# when adding a new language pack.
+lang_name = "简体中文"
+
+# 字体选择：打开弹窗列出系统全部字体（动态枚举），可恢复「系统默认」。
+# Font: open a dialog listing every system font (dynamic); can restore "System Default".
+font_picker_title = "选择字体"
+font_select = "选择字体…"
 font_system = "系统默认"
 font_current = "（当前）"
 

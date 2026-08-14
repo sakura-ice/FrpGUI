@@ -21,42 +21,29 @@ func MenuBar() {
 		// 字体：选择并热载入全局 UI 字体（family 名对应系统已安装字体；空串=系统默认）。
 		// Font: pick and hot-reload the global UI font (family matches an installed system
 		// font; empty string = system default).
+		// 字体：打开「选择字体」弹窗（列出系统全部字体，跨平台、动态枚举）。
+		// Font: open the font-picker dialog (lists every system font, cross-platform and dynamic).
 		menuBtn(T("menu_font"), func() {
-			type fontOpt struct {
-				label  string
-				family string
-			}
-			fonts := []fontOpt{
-				{T("font_yahei"), "Microsoft YaHei"},
-				{T("font_simsun"), "SimSun"},
-				{T("font_simhei"), "SimHei"},
-				{T("font_dengxian"), "DengXian"},
-				{T("font_kaiti"), "KaiTi"},
-				{T("font_fangsong"), "FangSong"},
-				{T("font_system"), ""},
-			}
-			for _, opt := range fonts {
-				label := opt.label
-				if appFontFamily == opt.family {
+			menuItemRow(T("font_select"), func() {
+				_fontPickerOpen = true
+				_mbState.open = false
+			})
+		})
+		// 语言：动态枚举 lang/*.toml，按各语言包自己的 lang_name 列出；切换即热载入并持久化。
+		// Language: enumerate lang/*.toml dynamically, listed by each pack's own lang_name;
+		// switching hot-reloads and persists.
+		menuBtn(T("menu_language"), func() {
+			for _, code := range enumerateLangs() {
+				c := code
+				label := langNameOf(c)
+				if appLang == c {
 					label += T("font_current")
 				}
 				menuItemRow(label, func() {
-					setFont(opt.family)
+					setLang(c)
 					_mbState.open = false
 				})
 			}
-		})
-		// 语言：切换或重新载入语言包（热载入，无需重启）。
-		// Language: switch or reload the language pack (hot, no restart).
-		menuBtn(T("menu_language"), func() {
-			menuItemRow(T("lang_zh"), func() {
-				setLang("zh-CN")
-				_mbState.open = false
-			})
-			menuItemRow(T("lang_en"), func() {
-				setLang("en")
-				_mbState.open = false
-			})
 			MenuSeparator()
 			menuItemRow(T("lang_reload"), func() {
 				reloadLang()
@@ -91,6 +78,11 @@ var _mbState = menuBtnState{}
 // _aboutOpen 控制「关于」弹窗的显隐；由帮助菜单的「关于」项置 true，弹窗内关闭。
 // _aboutOpen toggles the About dialog; set true by the Help ▸ About item, cleared by the dialog.
 var _aboutOpen bool
+
+// _fontPickerOpen 控制「选择字体」弹窗的显隐；由字体菜单的「选择字体…」项置 true，弹窗内关闭。
+// _fontPickerOpen toggles the font-picker dialog; set true by the Font ▸ "选择字体…" item,
+// cleared by the dialog.
+var _fontPickerOpen bool
 
 // menuBtn 顶部菜单栏按钮：外观与 btn() 完全一致（实心强调色、常规字号、NoClip 防裁切），
 // 点击后展开由 fn 构建的下拉菜单。复刻 Shirei MenuButtonExt 的下拉逻辑，但触发按钮改用
@@ -136,7 +128,7 @@ func menuBtn(label string, fn func()) {
 		// CJK font itself; otherwise menu items fall back to the incomplete default chain and
 		// drop some Han glyphs.
 		menuAttrs := []AttrsFn{MinWidth(160), MaxWidth(600), MaxHeight(maxH),
-			Corners(4), Pad2(6, 0), Gap(2), NoClip,
+			Corners(4), Pad2(6, 0), Gap(2), Clip,
 			Background(0, 0, 100, 1),
 			BorderWidth(1), BorderColor(0, 0, 0, 0.12)}
 		menuAttrs = append(menuAttrs, uiFontAttrs()...)
@@ -240,5 +232,149 @@ func aboutPopup() {
 				}
 			})
 		})
+	})
+}
+
+// fontPickerPopup 渲染「选择字体」模态弹窗：暗色遮罩 + 居中卡片，列出系统全部字体族
+// （availableFontFamilies 经 Shirei 系统字体扫描动态枚举，跨平台且完整）。列表可滚动，
+// 每项用当前 UI 字体渲染名字（不逐一用自身字体解析，避免首开卡顿）；「系统默认」项恢复
+// Shirei 默认回退链；当前字体标「（当前）」。点击任意项即热载入并关闭弹窗。
+// fontPickerPopup renders the font-picker modal: a dim backdrop plus a centered card listing
+// every system font family (availableFontFamilies, enumerated via Shirei's system-font scan —
+// cross-platform and complete). The list scrolls; each row renders its name in the current UI
+// font (not its own, to avoid parsing every font on open); "System Default" restores Shirei's
+// chain; the active font is marked "(current)". Clicking a row hot-reloads and closes.
+func fontPickerPopup() {
+	if !_fontPickerOpen {
+		return
+	}
+	Popup(func() {
+		winW := GetHost().WindowSize[0]
+		winH := GetHost().WindowSize[1]
+		boxW, boxH := float32(360), float32(520)
+		// 暗色遮罩：覆盖整个窗口，点击任意处关闭弹窗。
+		// Dim backdrop: covers the whole window; clicking anywhere dismisses the dialog.
+		Container(Attrs(FixWidth(winW), FixHeight(winH), NoClip, Background(0, 0, 0, 0.45)), func() {
+			ModAttrs(FloatVec(Vec2{0, 0}))
+			if IsClicked() {
+				_fontPickerOpen = false
+			}
+		})
+		// 卡片：固定尺寸并居中；标题 + 可滚动字体列表 + 底部关闭按钮。
+		// Card: fixed-size and centered; title + scrollable font list + bottom close button.
+		attrs := []AttrsFn{FixWidth(boxW), FixHeight(boxH), Corners(8),
+			Pad(12), Gap(8), Background(0, 0, 100, 1),
+			BorderWidth(1), BorderColor(0, 0, 0, 0.2), NoClip}
+		attrs = append(attrs, uiFontAttrs()...)
+		Container(Attrs(attrs...), func() {
+			ModAttrs(FloatVec(Vec2{(winW - boxW) / 2, (winH - boxH) / 2}))
+			Label(T("font_picker_title"), FontWeight(WeightBold), FontSize(16))
+			// 可滚动字体列表（Expand + Grow 占满卡片剩余高度；ScrollBars 提供滚动）。
+			// Scrollable font list (Expand + Grow fill the remaining card height; ScrollBars scrolls).
+		// 列表容器必须 Clip（默认即为 Clip=true，这里显式声明以抵消误用的 NoClip）：
+		// 否则几百个字体族会从弹窗底部溢出。
+		// 还必须用 MaxHeight 强行约束视口高度：Shirei 的 flex-grow 只在「有剩余空间」时
+		// 才分配，内容本身已经超过卡片高度时 Grow(1) 不会把列表压回视口内，于是列表真实
+		// 高度等于全部字体行高之和（几百行），依旧溢出。MaxHeight 直接把列表的 resolved
+		// 高度钳到 boxH-120，使视口（≈400）远小于内容高度，ScrollOnInput/ScrollBars 才有
+		// 意义，滚动条随之出现。字体已由卡片的 uiFontAttrs() 固定，启用 Clip 不会丢字。
+		// The list MUST clip (Clip=true is the default; stated to counter the stray
+		// NoClip): otherwise hundreds of families overflow the popup. It also MUST cap its
+		// viewport with MaxHeight: Shirei's flex-grow only distributes when there is spare
+		// room — when the content already exceeds the card, Grow(1) never shrinks the list
+		// back, so the list's real height equals the sum of all font rows (hundreds) and
+		// still overflows. MaxHeight clamps the list's resolved height to boxH-120, making
+		// the viewport (~400) far smaller than the content, so ScrollOnInput/ScrollBars
+		// have something to scroll and the scrollbar appears. Font pinned via uiFontAttrs().
+		Container(Attrs(Expand, Grow(1), MaxHeight(boxH-120), Pad2(4, 0), Gap(2),
+			Background(0, 0, 96, 1), Corners(4), Clip), func() {
+				ScrollOnInput()
+				ScrollBars()
+				// 「系统默认」始终置顶作为重置项；当前选中的真实字体紧随其后置顶显示，
+				// 用户打开弹窗无需在几百个字体里滚动寻找当前项。选中项在 fontRow 内加深背景。
+				// "System Default" stays pinned at the top as the reset entry; the active real
+				// family follows it at the top so the user needn't scroll through hundreds.
+				fontRow("", T("font_system"))
+				for _, fam := range orderedFontFamilies() {
+					fontRow(fam, fam)
+				}
+			})
+			// 底部：关闭按钮钉到右下。
+			// Bottom: close button pinned bottom-right.
+			Container(Attrs(Row, Expand), func() {
+				Filler(1)
+				if btn(T("about_close")) {
+					_fontPickerOpen = false
+				}
+			})
+		})
+	})
+}
+
+// orderedFontFamilies 返回字体族的展示顺序：当前选中的真实字体（appFontFamily 非空时）
+// 置顶，其余按 availableFontFamilies 的排序紧随其后。「系统默认」由调用方单独置顶，
+// 不在此列。这样用户打开弹窗无需滚动即可看到并确认当前选中项。
+// orderedFontFamilies returns the display order: the active real family (when appFontFamily is
+// non-empty) is pinned to the top, the rest follow in availableFontFamilies order. The
+// "System Default" entry is rendered separately by the caller and not included here.
+func orderedFontFamilies() []string {
+	all := availableFontFamilies()
+	if appFontFamily == "" {
+		return all
+	}
+	out := make([]string, 0, len(all))
+	// 先把选中的那一族放到最前（仅当它仍在可用列表里）。
+	// Pin the selected family to the front (only when it is still in the available list).
+	for _, f := range all {
+		if f == appFontFamily {
+			out = append(out, f)
+			break
+		}
+	}
+	// 再按原排序补齐其余字体。
+	// Then append the rest in their original order.
+	for _, f := range all {
+		if f != appFontFamily {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// fontRow 字体列表中的一行：悬停高亮（背景垫在文字下层），点击即热载入该字体并关闭弹窗；
+// 当前选中的字体在名字后追加「（当前）」标记，并以常驻加深底色突出显示（不靠 hover），
+// 便于一眼定位。名字用当前 UI 字体渲染，避免触发 Shirei 对每一项字体文件的按需解析
+// （几百个家族逐一解析会卡顿）。
+// fontRow is one row in the font list: hover highlight (behind text), click hot-reloads that
+// font and closes. The active font appends the "(current)" marker and gets a persistently
+// darkened background (not just on hover) so it's easy to spot. Names render in the current
+// UI font to avoid triggering Shirei's per-row font-file parse (parsing hundreds would stall).
+func fontRow(family, label string) {
+	selected := appFontFamily == family
+	rowLabel := label
+	if selected {
+		rowLabel += T("font_current")
+	}
+	// 默认白底；选中项常驻加深底色（L:100→84），一眼可辨当前字体。
+	// Default white background; the selected row keeps a darkened background at rest
+	// (L:100→84) so the active font is immediately identifiable.
+	bg := float32(100)
+	if selected {
+		bg = 84
+	}
+	Container(Attrs(Row, Expand, CrossAlign(AlignMiddle), Pad2(4, 8), Gap(8),
+		Background(0, 0, bg, 1), NoClip), func() {
+		if IsHovered() {
+			hb := float32(90)
+			if selected {
+				hb = 74
+			}
+			ModAttrs(Background(0, 0, hb, 1))
+		}
+		if IsClicked() {
+			setFont(family)
+			_fontPickerOpen = false
+		}
+		Label(rowLabel)
 	})
 }
