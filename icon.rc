@@ -1,0 +1,10 @@
+// FrpGUI 程序图标资源（EXE 文件图标，显示在资源管理器/桌面快捷方式）。
+// Windows 会从 ICON 语句自动生成 RT_GROUP_ICON，链接器选取它作为可执行文件图标。
+// 多尺寸 .ico 由 Shirei 之外的标准 PE 资源提供；窗口标题栏图标见 main.go 的
+// app.SetupIconBytes（使用 icon/icon.png）。
+// FrpGUI program icon resource (the EXE file icon shown in Explorer / desktop shortcuts).
+// windres turns the ICON statement into an RT_GROUP_ICON; the linker picks it as the
+// executable's icon. The multi-size .ico is provided here as a standard PE resource;
+// the title-bar icon is handled separately in main.go via app.SetupIconBytes (icon.png).
+
+1 ICON "icon/icon.ico"

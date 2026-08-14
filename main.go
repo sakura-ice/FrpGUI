@@ -6,6 +6,7 @@
 package main
 
 import (
+	_ "embed"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -19,6 +20,17 @@ import (
 	. "go.hasen.dev/shirei"
 	. "go.hasen.dev/shirei/widgets"
 )
+
+// iconPNG 为窗口图标源（标题栏/任务栏/Alt-Tab 显示）。通过 go:embed 内联到
+// 可执行文件，运行时无需依赖外部图标文件即可生效；Shirei 用 image 解码 PNG
+// 生成 HICON。注意：.ico 无法被标准 image 解码，故窗口图标用 PNG，EXE 文件图标
+// 另由 resource.syso（见 icon.rc）提供多尺寸 ICO。
+// iconPNG is the window icon source (title bar / taskbar / Alt-Tab). Embedded
+// via go:embed so it works at runtime without an external file; Shirei decodes
+// the PNG into an HICON. (.ico can't be decoded by the std image package, so the
+// window icon uses PNG; the EXE file icon uses a multi-size .ico via resource.syso.)
+//go:embed icon/icon.png
+var iconPNG []byte
 
 // configPath 为运行时配置文件名（与程序同目录，已被 .gitignore 排除）。
 // configPath is the runtime config file name (colocated with the exe, excluded by .gitignore).
@@ -105,6 +117,10 @@ func main() {
 	} else {
 		appState.status = T("status_not_found_default")
 	}
+
+	// 设置窗口图标（标题栏/任务栏/Alt-Tab）。必须在 Run 之前调用。
+	// Set the window icon. Must be called before Run.
+	app.SetupIconBytes(iconPNG)
 
 	app.SetupWindow(T("app_title"), 1200, 900)
 	app.Run(RootView)
