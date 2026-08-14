@@ -67,9 +67,41 @@ var frpc = newFrpcManager()
 // font, which is missing some Han characters (e.g. "详"). On Windows we therefore pin
 // "Microsoft YaHei" (registered, full coverage). Other platforms keep Shirei's default
 // fallback (macOS Hiragino/Heiti, Linux Noto, both render CJK fine).
+// appFontFamily 当前选中的全局 UI 字体族名（"" = 使用 Shirei 默认回退链）。
+// appFontFamily is the active global UI font family ("" = Shirei's default fallback chain).
+var appFontFamily string
+
+// uiFamilies 返回当前选中的字体族；空字符串表示交回 Shirei 默认回退链。
+// 字体选择是「热载入」的：修改 appFontFamily 后调用 RequestNextFrame 即可即时生效，
+// 因为根容器与下拉浮层每帧重建时会重新读取本函数。
+// uiFamilies returns the currently selected font family; an empty string falls back to
+// Shirei's default chain. Font choice is hot-reloaded: after mutating appFontFamily, a
+// RequestNextFrame re-applies it, since the root container and dropdown rebuild each frame.
 func uiFamilies() []string {
-	if runtime.GOOS == "windows" {
-		return []string{"Microsoft YaHei"}
+	if appFontFamily != "" {
+		return []string{appFontFamily}
+	}
+	return nil
+}
+
+// setFont 热载入指定的全局 UI 字体（family 为空表示恢复 Shirei 默认回退链）。
+// setFont hot-reloads the given global UI font (empty family restores Shirei's default chain).
+func setFont(f string) {
+	appFontFamily = f
+	RequestNextFrame()
+}
+
+// uiFontAttrs 返回需要固定在容器上的字体属性（CJK 字体 + 全局字号 13）。
+// 根容器与脱离根子树的浮动容器（如下拉菜单 Popup）都需各自 pin 一次，
+// 因为 Popup 由 Shirei 在独立渲染遍（PopupsHost）执行，不会继承根容器的字体设置——
+// 否则菜单项会退化到默认回退链，缺失部分简体汉字（如「简」「载」「导」）。
+// uiFontAttrs returns the font attributes to pin on a container (CJK font + global size 13).
+// Both the root container and floating containers detached from its subtree (e.g. the dropdown
+// Popup) must pin it independently, since Popup runs in a separate render pass (PopupsHost) and
+// does not inherit the root container's font setting.
+func uiFontAttrs() []AttrsFn {
+	if fams := uiFamilies(); fams != nil {
+		return []AttrsFn{AmendTextStyle(Fonts(fams...), FontSize(13))}
 	}
 	return nil
 }
@@ -126,6 +158,13 @@ func main() {
 		appLang = "zh-CN"
 	}
 	loadLang(appLang)
+
+	// 默认全局字体：Windows 下 pin 微软雅黑（覆盖完整），其它平台交回 Shirei 默认回退。
+	// Default global font: pin Microsoft YaHei on Windows (full CJK coverage); other
+	// platforms keep Shirei's default fallback.
+	if runtime.GOOS == "windows" {
+		appFontFamily = "Microsoft YaHei"
+	}
 
 	cfg, loaded, err := LoadConfig(configPath)
 	appState.cfg = cfg
@@ -219,12 +258,10 @@ func RootView() {
 	// Pin the UI font on the root container so CJK renders fully across all widgets
 	// (labels/buttons/inputs).
 	rootAttrs := []AttrsFn{Viewport, Background(220, 10, 97, 1)}
-	if fams := uiFamilies(); fams != nil {
-		// 全局字号从 Shirei 默认的 12 放大到 15（整体偏小的反馈）；中文回退链一并指定。
-		// Bump the global font size from Shirei's default 12 to 13 (UI felt too small);
-		// the CJK fallback chain is pinned alongside.
-		rootAttrs = append(rootAttrs, AmendTextStyle(Fonts(fams...), FontSize(13)))
-	}
+	// 根容器统一指定 UI 字体，确保中文在所有控件（标签/按钮/输入框）中完整显示。
+	// Pin the UI font on the root container so CJK renders fully across all widgets
+	// (labels/buttons/inputs).
+	rootAttrs = append(rootAttrs, uiFontAttrs()...)
 
 	Container(Attrs(rootAttrs...), func() {
 		MenuBar()
@@ -250,48 +287,51 @@ func RootView() {
 			})
 		})
 	})
+
+	// 注册「关于」弹窗（若已打开）。Popup 在 PopupsHost 独立渲染遍绘制，不受根容器裁切影响。
+	// Register the About dialog (if open). Popup is drawn in a separate PopupsHost pass, so it
+	// is unaffected by the root container's clipping.
+	aboutPopup()
 }
 
-// MenuBar 顶部菜单栏：文件 / 配置 / 帮助，横跨整个窗口宽度、整体加高。
-// 触发按钮统一复用 btn() 样式（实心强调色、常规字号、NoClip 防裁切），
-// 与界面中其它按钮视觉一致；下拉逻辑复刻 Shirei 的 MenuButtonExt。
-// MenuBar is the top menu bar (File / Config / Help), spanning the full window width and
-// made taller. Its triggers reuse the btn() look (solid accent, normal font size, NoClip to
-// avoid glyph clipping) so they match the app's other buttons; the dropdown logic mirrors
-// Shirei's MenuButtonExt.
+// MenuBar 顶部菜单栏：仅三个按钮——字体 / 语言 / 帮助。
+// 字体让用户选择并热载入全局 UI 字体；语言切换或重新载入语言包；
+// 帮助打开「关于」小弹窗（不写入日志）。
+// MenuBar is the top bar with exactly three buttons: Font / Language / Help.
+// Font lets the user pick and hot-reload the global UI font; Language switches or reloads
+// the language pack; Help opens the About dialog (not logged).
 func MenuBar() {
 	Container(Attrs(Row, CrossMid, Gap(8), Pad2(8, 12), MinHeight(44), Expand, Background(0, 0, 45, 1)), func() {
-		menuBtn(T("menu_file"), func() {
-			menuItemRow(T("menu_import"), func() {
-				triggerImport()
-				_mbState.open = false
-			})
-			menuItemRow(T("menu_export"), func() {
-				triggerExport()
-				_mbState.open = false
-			})
-			MenuSeparator()
-			menuItemRow(T("menu_exit"), func() {
-				_mbState.open = false
-				requestQuit()
-			})
+		// 字体：选择并热载入全局 UI 字体（family 名对应系统已安装字体；空串=系统默认）。
+		// Font: pick and hot-reload the global UI font (family matches an installed system
+		// font; empty string = system default).
+		menuBtn(T("menu_font"), func() {
+			type fontOpt struct {
+				label  string
+				family string
+			}
+			fonts := []fontOpt{
+				{T("font_yahei"), "Microsoft YaHei"},
+				{T("font_simsun"), "SimSun"},
+				{T("font_simhei"), "SimHei"},
+				{T("font_dengxian"), "DengXian"},
+				{T("font_kaiti"), "KaiTi"},
+				{T("font_fangsong"), "FangSong"},
+				{T("font_system"), ""},
+			}
+			for _, opt := range fonts {
+				label := opt.label
+				if appFontFamily == opt.family {
+					label += T("font_current")
+				}
+				menuItemRow(label, func() {
+					setFont(opt.family)
+					_mbState.open = false
+				})
+			}
 		})
-		menuBtn(T("menu_config"), func() {
-			menuItemRow(T("menu_save"), func() {
-				saveNow()
-				_mbState.open = false
-			})
-			menuItemRow(T("menu_add_proxy"), func() {
-				addProxy()
-				_mbState.open = false
-			})
-		})
-		menuBtn(T("menu_help"), func() {
-			menuItemRow(T("menu_about"), func() {
-				pushAppLog(T("log_about"))
-				_mbState.open = false
-			})
-		})
+		// 语言：切换或重新载入语言包（热载入，无需重启）。
+		// Language: switch or reload the language pack (hot, no restart).
 		menuBtn(T("menu_language"), func() {
 			menuItemRow(T("lang_zh"), func() {
 				setLang("zh-CN")
@@ -304,6 +344,14 @@ func MenuBar() {
 			MenuSeparator()
 			menuItemRow(T("lang_reload"), func() {
 				reloadLang()
+				_mbState.open = false
+			})
+		})
+		// 帮助：查看软件关于信息（小弹窗，不写入日志）。
+		// Help: show the about dialog (small popup, not logged).
+		menuBtn(T("menu_help"), func() {
+			menuItemRow(T("menu_about"), func() {
+				_aboutOpen = true
 				_mbState.open = false
 			})
 		})
@@ -323,6 +371,10 @@ type menuBtnState struct {
 // _mbState 是所有菜单按钮共享的状态实例。
 // _mbState is the shared state instance for all menu buttons.
 var _mbState = menuBtnState{}
+
+// _aboutOpen 控制「关于」弹窗的显隐；由帮助菜单的「关于」项置 true，弹窗内关闭。
+// _aboutOpen toggles the About dialog; set true by the Help ▸ About item, cleared by the dialog.
+var _aboutOpen bool
 
 // menuBtn 顶部菜单栏按钮：外观与 btn() 完全一致（实心强调色、常规字号、NoClip 防裁切），
 // 点击后展开由 fn 构建的下拉菜单。复刻 Shirei MenuButtonExt 的下拉逻辑，但触发按钮改用
@@ -362,10 +414,17 @@ func menuBtn(label string, fn func()) {
 	// Open the dropdown, anchored below the trigger (logic from Shirei's MenuButtonExt).
 	Popup(func() {
 		maxH := GetHost().WindowSize[1] - 8
-		ContainerWithKey("action-menu", Attrs(MinWidth(160), MaxWidth(600), MaxHeight(maxH),
-			Corners(4), Pad2(6, 0), Gap(2), Clip,
+		// 下拉浮层是脱离根子树的独立渲染树，需自行 pin 中文字体，否则菜单项会退化到
+		// 缺字的默认回退链（部分汉字缺失被「丢」）。
+		// The dropdown is a standalone render tree detached from the root, so it must pin the
+		// CJK font itself; otherwise menu items fall back to the incomplete default chain and
+		// drop some Han glyphs.
+		menuAttrs := []AttrsFn{MinWidth(160), MaxWidth(600), MaxHeight(maxH),
+			Corners(4), Pad2(6, 0), Gap(2), NoClip,
 			Background(0, 0, 100, 1),
-			BorderWidth(1), BorderColor(0, 0, 0, 0.12)), func() {
+			BorderWidth(1), BorderColor(0, 0, 0, 0.12)}
+		menuAttrs = append(menuAttrs, uiFontAttrs()...)
+		ContainerWithKey("action-menu", Attrs(menuAttrs...), func() {
 			ModAttrs(FloatVec(positionBelow(_mbState.btnId)))
 			_mbState.menuId = CurrentId()
 			ScrollOnInput()
@@ -389,7 +448,7 @@ func menuBtn(label string, fn func()) {
 // over the label. Returns true on the click frame.
 func menuItemRow(label string, onClick func()) {
 	Container(Attrs(Row, Expand, CrossAlign(AlignMiddle), Pad2(4, 8), Gap(12),
-		Background(0, 0, 100, 1)), func() {
+		Background(0, 0, 100, 1), NoClip), func() {
 		if IsHovered() {
 			ModAttrs(Background(0, 0, 88, 1)) // 悬停浅灰高亮，垫在文字下方 / light-gray hover behind text
 		}
@@ -423,13 +482,49 @@ func positionBelow(anchorId ContainerId) Vec2 {
 	return pos
 }
 
-// requestQuit 退出程序：先停止 frpc 子进程，再退出进程。
-// requestQuit exits the app: stop the frpc subprocess first, then exit the process.
-func requestQuit() {
-	if frpc.IsRunning() {
-		frpc.Stop()
+// aboutPopup 渲染「关于」小弹窗：暗色遮罩 + 居中卡片，仅在 _aboutOpen 时注册到 PopupsHost。
+// 点击遮罩或「关闭」按钮关闭；所有信息直接绘制在弹窗内，不写入运行日志。
+// aboutPopup renders the About dialog: a dim backdrop plus a centered card, registered with
+// PopupsHost only while _aboutOpen. Clicking the backdrop or the Close button dismisses it;
+// all info is drawn in the dialog itself, never written to the run log.
+func aboutPopup() {
+	if !_aboutOpen {
+		return
 	}
-	os.Exit(0)
+	Popup(func() {
+		winW := GetHost().WindowSize[0]
+		winH := GetHost().WindowSize[1]
+		boxW, boxH := float32(400), float32(240)
+		// 暗色遮罩：覆盖整个窗口，点击任意处关闭弹窗。
+		// Dim backdrop: covers the whole window; clicking anywhere dismisses the dialog.
+		Container(Attrs(FixWidth(winW), FixHeight(winH), NoClip, Background(0, 0, 0, 0.45)), func() {
+			ModAttrs(FloatVec(Vec2{0, 0}))
+			if IsClicked() {
+				_aboutOpen = false
+			}
+		})
+		// 关于卡片：固定尺寸并居中；垂直排布标题/版本/描述/版权，按钮钉在右下。
+		// About card: fixed-size and centered; stacks title/version/desc/copyright vertically,
+		// with the Close button pinned bottom-right.
+		attrs := []AttrsFn{FixWidth(boxW), FixHeight(boxH), Corners(8),
+			Pad(16), Gap(8), Background(0, 0, 100, 1),
+			BorderWidth(1), BorderColor(0, 0, 0, 0.2), NoClip}
+		attrs = append(attrs, uiFontAttrs()...)
+		Container(Attrs(attrs...), func() {
+			ModAttrs(FloatVec(Vec2{(winW - boxW) / 2, (winH - boxH) / 2}))
+			Label(T("about_title"), FontWeight(WeightBold), FontSize(20))
+			Label(T("about_version"))
+			Label(T("about_desc"))
+			Label(T("about_copyright"))
+			Filler(1)
+			Container(Attrs(Row, Expand), func() {
+				Filler(1)
+				if btn(T("about_close")) {
+					_aboutOpen = false
+				}
+			})
+		})
+	})
 }
 
 // ControlPanel 控制区：启动/停止 + 配置状态 + 导入/导出配置。
@@ -450,8 +545,8 @@ func ControlPanel() {
 				switch {
 				case frpc.IsRunning():
 					statusCol = [4]float32{135, 60, 40, 1} // 运行中的绿色
-				case strings.Contains(statusTxt, "失败"):
-					statusCol = [4]float32{0, 70, 45, 1} // 错误态红色（连接失败 / 启动失败）
+				case frpc.StatusCode() == "start-failed" || frpc.StatusCode() == "conn-failed":
+					statusCol = [4]float32{0, 70, 45, 1} // 错误态红色（启动失败 / 连接失败）
 				}
 				Label(statusTxt, TextColor(statusCol[0], statusCol[1], statusCol[2], statusCol[3]))
 			})

@@ -5,20 +5,37 @@
 
 app_title = "FrpGUI - v1.0"
 
-# 顶部菜单栏
-menu_file = "文件"
-menu_config = "配置"
-menu_help = "帮助"
+# 顶部菜单栏（仅三个：字体 / 语言 / 帮助）
+menu_font = "字体"
 menu_language = "语言"
-menu_import = "导入配置"
-menu_export = "导出配置"
-menu_exit = "退出"
-menu_save = "保存配置"
-menu_add_proxy = "新增代理"
+menu_help = "帮助"
 menu_about = "关于"
 lang_zh = "简体中文"
 lang_en = "English"
 lang_reload = "重新载入"
+
+# 字体菜单：选择并热载入全局 UI 字体（family 名对应系统已安装字体）
+font_yahei = "微软雅黑"
+font_simsun = "宋体"
+font_simhei = "黑体"
+font_dengxian = "等线"
+font_kaiti = "楷体"
+font_fangsong = "仿宋"
+font_system = "系统默认"
+font_current = "（当前）"
+
+# 关于弹窗
+about_title = "FrpGUI"
+about_version = "版本 1.0.0"
+about_desc = "frpc 的图形化配置与管理工具"
+about_copyright = "© 2026 FrpGUI · MIT License"
+about_close = "关闭"
+
+# 控制区按钮（导入/导出/保存/新增代理）
+menu_import = "导入配置"
+menu_export = "导出配置"
+menu_save = "保存配置"
+menu_add_proxy = "新增代理"
 
 # 控制区
 start = "启动"
@@ -59,6 +76,12 @@ status_import_failed = "导入失败：%s"   # 同时写入日志
 status_export_failed = "导出失败：%s"   # 同时写入日志
 status_save_failed = "保存失败：%s"     # 同时写入日志
 
+# frpc 运行状态代码（按当前语言翻译；详情为技术错误信息，不翻译）
+status_stopped = "已停止"
+status_running = "运行中"
+status_start_failed = "启动失败"
+status_conn_failed = "连接失败"
+
 # 程序日志文案（%s 为占位符）
 log_startup = "FrpGUI 启动（自检）"
 log_frpc_found = "已定位 frpc：%s"
@@ -73,6 +96,5 @@ log_imported = "已导入配置：%s"
 log_exported = "已导出配置：%s"
 log_saved = "已保存配置：%s"
 log_cfg_err = "配置加载错误：%s"
-log_about = "FrpGUI v1.0 · MIT · 作者 Mirai"
 log_copy = "复制"
 log_copied = "已复制日志到剪贴板"

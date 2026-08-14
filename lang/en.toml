@@ -5,19 +5,36 @@
 
 app_title = "FrpGUI - v1.0"
 
-menu_file = "File"
-menu_config = "Config"
-menu_help = "Help"
+menu_font = "Font"
 menu_language = "Language"
-menu_import = "Import Config"
-menu_export = "Export Config"
-menu_exit = "Exit"
-menu_save = "Save Config"
-menu_add_proxy = "Add Proxy"
+menu_help = "Help"
 menu_about = "About"
 lang_zh = "简体中文"
 lang_en = "English"
 lang_reload = "Reload"
+
+# Font menu: pick & hot-reload the global UI font (family names match installed system fonts)
+font_yahei = "Microsoft YaHei"
+font_simsun = "SimSun"
+font_simhei = "SimHei"
+font_dengxian = "DengXian"
+font_kaiti = "KaiTi"
+font_fangsong = "FangSong"
+font_system = "System Default"
+font_current = " (current)"
+
+# About dialog
+about_title = "FrpGUI"
+about_version = "Version 1.0.0"
+about_desc = "A graphical config & management tool for frpc"
+about_copyright = "© 2026 FrpGUI · MIT License"
+about_close = "Close"
+
+# Control-panel buttons (import/export/save/add proxy)
+menu_import = "Import"
+menu_export = "Export"
+menu_save = "Save Config"
+menu_add_proxy = "Add Proxy"
 
 start = "Start"
 stop = "Stop"
@@ -52,6 +69,12 @@ status_import_failed = "Import failed: %s"
 status_export_failed = "Export failed: %s"
 status_save_failed = "Save failed: %s"
 
+# frpc run-status codes (translated per active language; the detail is a technical error, untranslated)
+status_stopped = "Stopped"
+status_running = "Running"
+status_start_failed = "Start failed"
+status_conn_failed = "Connection failed"
+
 log_startup = "FrpGUI started (self-check)"
 log_frpc_found = "frpc located: %s"
 log_frpc_missing_warn = "Warning: frpc not found - %s"
@@ -65,6 +88,5 @@ log_imported = "Config imported: %s"
 log_exported = "Config exported: %s"
 log_saved = "Config saved: %s"
 log_cfg_err = "Config load error: %s"
-log_about = "FrpGUI v1.0 - MIT - by Mirai"
 log_copy = "Copy"
 log_copied = "Log copied to clipboard"

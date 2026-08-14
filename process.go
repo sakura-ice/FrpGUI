@@ -28,14 +28,15 @@ type FrpcManager struct {
 	mu      sync.Mutex
 	cmd     *exec.Cmd
 	running bool
-	status  string   // 已停止 / 运行中 / 启动失败 / 连接失败 / Status: stopped / running / start-failed / connection-failed
+	statusCode   string // 状态代码：stopped / running / start-failed / conn-failed（文案经 T() 翻译） / status code, translated via T() at display time
+	statusDetail string // 错误详情（技术信息，附在状态文案之后，不翻译）/ technical error detail appended after the label (untranslated)
 	log     []string // 采集到的日志行（保留最近 logCap 条） / Collected log lines (kept at most logCap recent)
 }
 
 // newFrpcManager 创建管理器，初始状态为「已停止」。
-// newFrpcManager creates a manager with the initial status "已停止" (stopped).
+// newFrpcManager creates a manager with the initial status "stopped".
 func newFrpcManager() *FrpcManager {
-	return &FrpcManager{status: "已停止"}
+	return &FrpcManager{statusCode: "stopped"}
 }
 
 // findFrpc 定位 frpc 可执行文件：优先程序同目录，其次一层子目录（兼容解压到 frp_xxx 文件夹的场景），最后回退 PATH。
@@ -79,7 +80,7 @@ func (m *FrpcManager) Start(configPath string) error {
 
 	bin, err := findFrpc()
 	if err != nil {
-		m.setStatus("启动失败：" + err.Error())
+		m.setStatus("start-failed", err.Error())
 		return err
 	}
 
@@ -87,17 +88,17 @@ func (m *FrpcManager) Start(configPath string) error {
 	hideConsole(cmd) // Windows 下阻止 frpc 弹出独立控制台窗口 / On Windows, prevent frpc from spawning its own console window
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		m.setStatus("启动失败：" + err.Error())
+		m.setStatus("start-failed", err.Error())
 		return err
 	}
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
-		m.setStatus("启动失败：" + err.Error())
+		m.setStatus("start-failed", err.Error())
 		return err
 	}
 
 	if err := cmd.Start(); err != nil {
-		m.setStatus("启动失败：" + err.Error())
+		m.setStatus("start-failed", err.Error())
 		return err
 	}
 
@@ -105,7 +106,7 @@ func (m *FrpcManager) Start(configPath string) error {
 	m.cmd = cmd
 	m.running = true
 	m.mu.Unlock()
-	m.setStatus("运行中")
+	m.setStatus("running", "")
 
 	// 两个 goroutine 分别读取 stdout / stderr 并推送日志
 	// Two goroutines read stdout / stderr respectively and push logs.
@@ -122,9 +123,9 @@ func (m *FrpcManager) Start(configPath string) error {
 		m.mu.Unlock()
 		if err != nil {
 			m.appendLog("frpc 已退出：" + err.Error())
-			m.setStatus("连接失败")
+			m.setStatus("conn-failed", "")
 		} else {
-			m.setStatus("已停止")
+			m.setStatus("stopped", "")
 		}
 	}()
 	return nil
@@ -179,9 +180,10 @@ func (m *FrpcManager) appendLog(line string) {
 // setStatus updates the run status and triggers a redraw. Shared by foreground and background:
 // it only mutates data under its own lock and never calls WithFrameLock (nested calls would
 // deadlock the whole GUI); RequestNextFrame is atomic and thread-safe.
-func (m *FrpcManager) setStatus(s string) {
+func (m *FrpcManager) setStatus(code string, detail string) {
 	m.mu.Lock()
-	m.status = s
+	m.statusCode = code
+	m.statusDetail = detail
 	m.mu.Unlock()
 	shirei.RequestNextFrame()
 }
@@ -196,12 +198,33 @@ func (m *FrpcManager) LogLines() []string {
 	return out
 }
 
-// Status 返回当前状态字符串。
-// Status returns the current status string.
+// Status 返回当前状态文案：按当前语言翻译状态代码，若有错误详情则附在后面（技术信息不翻译）。
+// Status returns the localized status label: the status code is translated via T() for the
+// active language, and any technical error detail is appended (untranslated).
 func (m *FrpcManager) Status() string {
 	m.mu.Lock()
+	code := m.statusCode
+	detail := m.statusDetail
+	m.mu.Unlock()
+	label := T("status_" + code)
+	if detail == "" {
+		return label
+	}
+	sep := "："
+	if appLang == "en" {
+		sep = ": "
+	}
+	return label + sep + detail
+}
+
+// StatusCode 返回当前状态代码（stopped / running / start-failed / conn-failed），
+// 供 UI 判断错误态（红色）等，避免依赖翻译后的文案。
+// StatusCode returns the status code so the UI can detect error states (e.g. red color)
+// without depending on the translated label text.
+func (m *FrpcManager) StatusCode() string {
+	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.status
+	return m.statusCode
 }
 
 // IsRunning 是否运行中。
