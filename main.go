@@ -38,6 +38,7 @@ var appState = struct {
 	logSelA  int      // 选中行起点（行级选中）；-1 表示无选中 / selection anchor; -1 = none
 	logSelB  int      // 选中行终点 / selection focus
 	logDrag  bool     // 是否正在鼠标拖选日志行 / whether a log row drag-selection is in progress
+	logStick bool     // 日志是否处于「钉住底部」模式（用户上滑查看历史时取消，滚回底部恢复） / whether the log is pinned to the bottom (unpinned when the user scrolls up, re-pinned at bottom)
 	selfCheck     bool     // 启动自检是否已执行（仅首帧执行一次） / Whether the startup self-check has run (once, on the first frame)
 }{}
 
@@ -771,6 +772,23 @@ func LogPanel() {
 		Container(Attrs(Viewport, Grow(1)), func() {
 			ScrollOnInput()
 			ScrollBars()
+			// 钉底逻辑（pin-to-bottom）：仅当滚动条已在最底部时才自动滚到底；
+			// 用户主动上滑查看历史日志则取消钉底，滚回底部再恢复。
+			// Pin-to-bottom: only auto-scroll when the bar is already at the bottom;
+			// scrolling up to inspect history unpins, scrolling back to the bottom re-pins.
+			st := GetScrollingState()
+			atBottom := st.Offset[1] >= st.MaxOffset[1]-2
+			if st.ActiveThisFrame && st.OffsetDelta[1] < -0.5 {
+				appState.logStick = false // 用户上滑：取消钉底 / user scrolled up: unpin
+			} else if !st.Needed || atBottom {
+				appState.logStick = true // 未溢出或已回到底：恢复钉底 / not overflowing or back at bottom: re-pin
+			}
+			if appState.logStick && st.Needed {
+				SetScrollOffset(Vec2{0, st.MaxOffset[1]}) // 钉到底 / pin to bottom
+				if !atBottom {
+					RequestNextFrame() // 内容增长尚未到底，继续追赶 / keep catching up while content grows
+				}
+			}
 			if IsHovered() {
 				hovering = true
 			}
