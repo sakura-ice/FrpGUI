@@ -19,19 +19,20 @@ type prefs struct {
 	Font string `json:"font"` // 当前全局 UI 字体族（""=系统默认） / active global UI font (""=system default)
 }
 
-// prefsPath 为偏好文件完整路径；由 initPrefs 按 OS 配置目录设定。
-// prefsPath is the full path to the prefs file, set by initPrefs from the OS config dir.
+// prefsPath 为偏好文件完整路径；由 initPrefs 按可执行文件所在目录设定。
+// prefsPath is the full path to the prefs file, set by initPrefs from the exe's directory.
 var prefsPath string
 
-// initPrefs 计算偏好文件路径：优先 os.UserConfigDir()/FrpGUI/settings.json（跨平台标准位置），
-// 取不到时回退到当前目录。
-// initPrefs computes the prefs path: prefer os.UserConfigDir()/FrpGUI/settings.json (the
-// cross-platform standard location), falling back to the cwd.
+// initPrefs 计算偏好文件路径：写到可执行文件所在目录的 settings.json（便携、随程序同目录，
+// 便于绿色版/U 盘迁移）；取不到可执行路径时回退到当前工作目录。
+// initPrefs computes the prefs path: write settings.json next to the executable (portable,
+// colocated so a green-build / USB copy moves cleanly); falls back to the cwd if the exe
+// path can't be resolved.
 func initPrefs() {
-	if d, err := os.UserConfigDir(); err == nil {
-		prefsPath = filepath.Join(d, "FrpGUI", "settings.json")
+	if exe, err := os.Executable(); err == nil {
+		prefsPath = filepath.Join(filepath.Dir(exe), "settings.json")
 	} else {
-		prefsPath = "frpgui_settings.json"
+		prefsPath = "settings.json"
 	}
 }
 

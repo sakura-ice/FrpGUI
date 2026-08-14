@@ -78,5 +78,9 @@ func main() {
 	app.SetupIconBytes(iconPNG)
 
 	app.SetupWindow(T("app_title"), 1200, 900)
+	// 默认居中到主显示器中心（调用须在 Run 之前；跨平台由 Shirei 后端处理）。
+	// Open centered on the primary monitor by default (must be called before Run; the
+	// Shirei backend handles per-platform placement).
+	app.CenterWindow()
 	app.Run(RootView)
 }
