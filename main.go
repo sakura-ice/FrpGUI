@@ -42,7 +42,7 @@ var appState = struct {
 	cfg           Config
 	loaded        bool
 	selected      *Proxy // 当前选中的代理规则（nil 表示未选） / Currently selected proxy rule (nil = none)
-	status        string // 配置/操作状态提示（显示在控制区，导入导出按钮上方） / Status hint shown above the import/export buttons in the control panel
+	cfgName       string // 当前已加载配置的文件名（控制区第二行「已加载：」后面的内容） / Currently loaded config file name (content after "已加载：" in control panel row 2)
 	serverPortBuf string // 服务端端口的字符串缓冲（TextInput 只接受 *string） / String buffer for the server port (TextInput only accepts *string)
 	edit          proxyEdit
 	appLog        []string // 程序自身自检/事件日志（与 frpc 进程日志分离，始终显示在 GUI） / App's own self-check/event log, separate from frpc process logs
@@ -399,10 +399,25 @@ func requestQuit() {
 // ControlPanel: start/stop controls + config status + import/export config.
 func ControlPanel() {
 	Container(Attrs(Gap(8), Background(0, 0, 100, 1), Pad(10), Corners(8), Expand), func() {
-		// 第一行：运行状态提示靠左，启停按钮靠右（Filler 把按钮顶到右边）。
-		// Row 1: status hint on the left, start/stop button on the right (Filler pushes it right).
+		// 第一行：运行状态（标题黑 + 内容原色，运行中变绿）靠左，启停按钮靠右。
+		// Row 1: run status (black title + current-color content, green when running) on the left,
+		// start/stop button on the right.
 		Container(Attrs(Row, Expand, CrossMid, Gap(10)), func() {
-			Label(T("status_prefix")+frpc.Status(), TextColor(0, 0, 35, 1))
+			// 标题「状态：」与内容各为一个控件，黑 + 原色；运行中时内容转绿。
+			// Title "状态：" and content are separate controls (black + current color);
+			// content turns green while frpc is running.
+			Container(Attrs(Row, CrossMid, Gap(0)), func() {
+				Label(T("status_prefix"), TextColor(0, 0, 0, 1))
+				statusTxt := frpc.Status()
+				statusCol := [4]float32{0, 0, 35, 1} // 原色（深灰，HSL）
+				switch {
+				case frpc.IsRunning():
+					statusCol = [4]float32{135, 60, 40, 1} // 运行中的绿色
+				case strings.Contains(statusTxt, "失败"):
+					statusCol = [4]float32{0, 70, 45, 1} // 错误态红色（连接失败 / 启动失败）
+				}
+				Label(statusTxt, TextColor(statusCol[0], statusCol[1], statusCol[2], statusCol[3]))
+			})
 			Filler(1)
 			if frpc.IsRunning() {
 				if btn(T("stop")) {
@@ -415,10 +430,14 @@ func ControlPanel() {
 				}
 			}
 		})
-		// 第二行：已加载配置信息靠左，导入/导出按钮靠右。
-		// Row 2: loaded-config info on the left, import/export buttons on the right.
+		// 第二行：已加载配置（标题黑 + 文件名原色）靠左，导入/导出按钮靠右。
+		// Row 2: loaded config (black title + current-color file name) on the left,
+		// import/export buttons on the right.
 		Container(Attrs(Row, Expand, CrossMid, Gap(8)), func() {
-			Label(appState.status, TextColor(0, 0, 35, 1), FontSize(12))
+			Container(Attrs(Row, CrossMid, Gap(0)), func() {
+				Label(T("status_loaded_title"), TextColor(0, 0, 0, 1)) // 黑色标题「已加载：」
+				Label(appState.cfgName, TextColor(0, 0, 35, 1))        // 原色内容（文件名）
+			})
 			Filler(1)
 			if btn(T("menu_import")) {
 				triggerImport()
@@ -464,7 +483,6 @@ func handleIO(r ioResult) {
 			return
 		}
 		pushAppLog(Tf("log_op_failed", r.err.Error()))
-		appState.status = Tf("log_op_failed", r.err.Error())
 		return
 	}
 	switch r.kind {
@@ -472,7 +490,6 @@ func handleIO(r ioResult) {
 		cfg, _, err := LoadConfig(r.path)
 		if err != nil {
 			pushAppLog(Tf("status_import_failed", err.Error()))
-			appState.status = Tf("status_import_failed", err.Error())
 			return
 		}
 		appState.cfg = cfg
@@ -480,7 +497,7 @@ func handleIO(r ioResult) {
 		appState.selected = nil
 		appState.edit.ptr = nil
 		appState.loaded = true
-		appState.status = Tf("status_imported", filepath.Base(r.path))
+		appState.cfgName = filepath.Base(r.path)
 		pushAppLog(Tf("log_imported", r.path))
 	case "export":
 		p := r.path
@@ -489,10 +506,9 @@ func handleIO(r ioResult) {
 		}
 		if err := SaveConfig(p, appState.cfg); err != nil {
 			pushAppLog(Tf("status_export_failed", err.Error()))
-			appState.status = Tf("status_export_failed", err.Error())
 			return
 		}
-		appState.status = Tf("status_exported", filepath.Base(p))
+		appState.cfgName = filepath.Base(p)
 		pushAppLog(Tf("log_exported", p))
 	}
 }
@@ -503,7 +519,7 @@ func startFrpc() {
 	saveNow()
 	pushAppLog(T("log_starting"))
 	if err := frpc.Start(configPath); err != nil {
-		appState.status = err.Error()
+		pushAppLog(Tf("log_start_failed", err.Error()))
 	}
 }
 
