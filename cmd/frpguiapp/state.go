@@ -196,8 +196,10 @@ func parsePort(s string) int {
 }
 
 // pushAppLog 追加一条程序自身日志（自检/关键事件），仅在 GUI 主线程调用，无需加锁。
+// 同时以 INFO 级别写入文件日志（非阻塞）。
 // pushAppLog appends one app-owned log line (self-check/key events); call only on the GUI
-// main thread, so no locking is needed.
+// main thread, so no locking is needed. It also writes the line to the file log at INFO level
+// (non-blocking).
 func pushAppLog(line string) {
 	appState.appLog = append(appState.appLog, line)
 	// 程序自身日志同样上限 1000 行，与 frpc 日志一致，避免无限增长。
@@ -205,6 +207,21 @@ func pushAppLog(line string) {
 	if len(appState.appLog) > 1000 {
 		appState.appLog = appState.appLog[len(appState.appLog)-1000:]
 	}
+	logAppInfo(line)
+}
+
+// pushAppLogWarn 追加一条告警级日志（GUI + 文件 WARN 级）。
+// pushAppLogWarn appends a warning (GUI + file at WARN level).
+func pushAppLogWarn(line string) {
+	pushAppLog(line)
+	logAppWarn(line)
+}
+
+// pushAppLogErr 追加一条错误级日志（GUI + 文件 ERROR 级）。
+// pushAppLogErr appends an error (GUI + file at ERROR level).
+func pushAppLogErr(line string) {
+	pushAppLog(line)
+	logAppError(line)
 }
 
 // runSelfCheck 程序启动自检：确认 frpc 是否可用、配置是否就绪，结果写入日志区。

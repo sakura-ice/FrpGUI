@@ -278,7 +278,7 @@ func restoreMainWindow() {
 func toggleFrpc() {
 	if frpc.IsRunning() {
 		if err := frpc.Stop(); err != nil {
-			pushAppLog(Tf("log_op_failed", err.Error()))
+			pushAppLogErr(Tf("log_op_failed", err.Error()))
 		}
 	} else {
 		startFrpc()
@@ -298,6 +298,7 @@ func performExit() {
 	if frpc.IsRunning() {
 		_ = frpc.Stop()
 	}
+	shutdownLogging() // 优雅落盘所有待写日志后再销毁窗口
 	callWindowProc(origMainProc, uintptr(mainHWND), wmClose, 0, 0)
 }
 

@@ -42,6 +42,19 @@ func main() {
 	if appLang == "" {
 		appLang = detectOSLang()
 	}
+
+	// 初始化文件日志系统：级别取自 settings.json 的 log_level（默认 INFO），
+	// 若配置文件缺省该字段则回写默认 INFO，确保配置文件中始终包含该选项。
+	// Init the file logger: level from settings.json log_level (default INFO); if the config
+	// lacks it, write the default INFO back so the option is always present.
+	appLogLevel = p.LogLevel
+	if appLogLevel == "" {
+		appLogLevel = "INFO"
+		if p.LogLevel == "" {
+			savePrefs(prefs{Lang: p.Lang, Font: p.Font, LogLevel: appLogLevel})
+		}
+	}
+	initLogging(ParseLogLevel(appLogLevel))
 	langs := enumerateLangs()
 	if m := matchLang(appLang, langs); m != "" {
 		appLang = m
@@ -70,7 +83,7 @@ func main() {
 		appState.cfgName = T("status_default_cfg")
 	}
 	if err != nil {
-		pushAppLog(Tf("log_cfg_err", err.Error()))
+		pushAppLogWarn(Tf("log_cfg_err", err.Error()))
 	}
 
 	// 设置窗口图标（标题栏/任务栏/Alt-Tab）。必须在 Run 之前调用。

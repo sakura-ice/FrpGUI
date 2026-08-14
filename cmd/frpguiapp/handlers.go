@@ -45,14 +45,14 @@ func handleIO(r ioResult) {
 		if r.err == dialog.ErrCancelled {
 			return
 		}
-		pushAppLog(Tf("log_op_failed", r.err.Error()))
+		pushAppLogErr(Tf("log_op_failed", r.err.Error()))
 		return
 	}
 	switch r.kind {
 	case "import":
 		cfg, _, err := LoadConfig(r.path)
 		if err != nil {
-			pushAppLog(Tf("status_import_failed", err.Error()))
+			pushAppLogErr(Tf("status_import_failed", err.Error()))
 			return
 		}
 		appState.cfg = cfg
@@ -68,7 +68,7 @@ func handleIO(r ioResult) {
 			p += ".toml"
 		}
 		if err := SaveConfig(p, appState.cfg); err != nil {
-			pushAppLog(Tf("status_export_failed", err.Error()))
+			pushAppLogErr(Tf("status_export_failed", err.Error()))
 			return
 		}
 		appState.cfgName = filepath.Base(p)
@@ -82,7 +82,7 @@ func startFrpc() {
 	saveNow()
 	pushAppLog(T("log_starting"))
 	if err := frpc.Start(configPath); err != nil {
-		pushAppLog(Tf("log_start_failed", err.Error()))
+		pushAppLogErr(Tf("log_start_failed", err.Error()))
 	}
 }
 
@@ -117,7 +117,7 @@ func removeSelected() {
 // saveNow saves the config to frpc.toml and updates the status hint.
 func saveNow() {
 	if err := SaveConfig(configPath, appState.cfg); err != nil {
-		pushAppLog(Tf("status_save_failed", err.Error()))
+		pushAppLogErr(Tf("status_save_failed", err.Error()))
 		return
 	}
 	pushAppLog(T("log_saved"))

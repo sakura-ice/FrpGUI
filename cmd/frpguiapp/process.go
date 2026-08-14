@@ -172,6 +172,11 @@ func (m *FrpcManager) appendLog(line string) {
 		m.log = m.log[len(m.log)-logCap:]
 	}
 	m.mu.Unlock()
+	// 同时落入 frpc 文件日志（始终记录，不受程序日志级别过滤影响）。
+	// Also persist to the frpc file log (always recorded, independent of the app's level filter).
+	if frpcFileLog != nil {
+		frpcFileLog.Record(line)
+	}
 	shirei.RequestNextFrame()
 }
 
