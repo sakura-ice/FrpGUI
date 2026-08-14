@@ -24,6 +24,7 @@
 - **系统托盘（Windows）**：关闭按钮最小化到托盘；单击 / 双击托盘图标恢复窗口；右键菜单含「主界面 / 启动 / 停止 / 退出」。
 - **多语言**：内置 16 种语言（简体中文 / 繁體中文 / 英文 / 日文 / 韩文 / 西班牙文 / 意大利文 / 俄文 / 法文 / 德文 / 葡萄牙文 / 阿拉伯文 / 越南文 / 印尼文 / 泰文 / 土耳其文），语言包「放文件即生效」，可在「语言」菜单中热切换。
 - **字体选择**：动态枚举系统全部字体，可一键恢复「系统默认」。
+- **左栏可拖拽 + 折叠**：左侧控制面板右缘可拖动改变宽度（范围 220–720px，双击/单击折叠按钮 ‹ 收起为窄条、» 展开），宽度与折叠状态记入 `settings.json`，重启后保持。
 
 ---
 
@@ -92,6 +93,23 @@ go build -ldflags="-s -w" -o FrpGUI ./cmd/frpguiapp
 
 ---
 
+## 日志系统
+
+程序内置一套异步文件日志，便于排查问题，且不影响主程序性能：
+
+- **分级**：`DEBUG < INFO < WARN < ERROR`，默认级别 `INFO`。级别写在 `settings.json` 的 `log_level` 字段，修改后重启生效。
+- **非阻塞**：所有日志经带缓冲的 channel 派发到后台 goroutine 写入，调用方永不阻塞（通道极端满载时丢弃并计数，避免拖慢主程序）。
+- **按天分目录**：`logs/<YYYY-MM-DD>/app.log` 与 `logs/<YYYY-MM-DD>/frpc.log`，跨零点自动新建当日目录与文件。
+- **两个日志文件**：
+  - `app.log` —— 程序自身运行日志（自检、配置加载、启动/停止、导入导出、错误等），受 `log_level` 过滤。
+  - `frpc.log` —— frpc 子进程的 stdout/stderr 原始输出，**始终记录**（frpc 自身已带级别，不做过滤）。
+- **目录位置**：
+  - Windows：程序所在目录的 `logs/`（便携，随程序同目录）。
+  - macOS / Linux：遵循 XDG 规范，位于用户缓存目录 `~/Library/Caches/FrpGUI/logs`（macOS）或 `$XDG_CACHE_HOME/FrpGUI/logs`（Linux）。
+- GUI 内的实时日志面板照常显示，与文件日志相互独立、互不影响。
+
+---
+
 ## 多语言与字体
 
 - 新增语言：复制 `lang/zh-CN.toml` 为 `lang/<语言码>.toml`，翻译右侧值并在文件内设置 `lang_name`，无需改代码，「语言」菜单会自动列出。
@@ -110,7 +128,8 @@ FrpGUI/
 │   ├── menu.go           # 顶部菜单（字体/语言/帮助）与字体弹窗
 │   ├── handlers.go       # 按钮回调（启动/停止/保存/导入导出）
 │   ├── config.go         # frpc.toml 读写
-│   ├── prefs.go          # settings.json 偏好持久化
+│   ├── prefs.go          # settings.json 偏好持久化（含 log_level）
+│   ├── logger.go         # 异步分级按天分目录文件日志（app / frpc 两个日志器）
 │   ├── process*.go       # frpc 子进程管理（平台拆分）
 │   ├── locale_*.go       # OS 语言推断（平台拆分）
 │   ├── tray_*.go         # 系统托盘（Windows 实装 / 其它平台空实现）
@@ -135,8 +154,8 @@ FrpGUI/
 ## 已知限制 / 后续计划
 
 - **macOS / Linux 托盘未实现**：当前关闭即退出（Windows 已按运行状态动态处理：运行中→托盘，未运行→退出）。
-- **macOS / Linux 托盘未实现**：当前关闭即退出。
 - **文件对话框 cgo 依赖**：`sqweek/dialog` 在 macOS/Linux 引入 cgo，影响纯 Go 交叉编译；计划改为纯 Go 实现。
+- **日志优雅退出仅 Hook 了 Windows 退出路径**：macOS / Linux 关闭窗口时依赖周期 flush（每秒）落盘，异常退出可能丢失最后 1 秒内的日志。
 - 打包分发（安装包 / 签名）尚未处理。
 
 ---

@@ -13,6 +13,20 @@ import (
 	. "go.hasen.dev/shirei/widgets"
 )
 
+// ===== 左栏可拖拽 / 折叠状态 =====
+// Left-sidebar resize / collapse state.
+var (
+	sideBarWidth      float32 = 400 // 当前左栏宽度（像素） / current sidebar width in px
+	sideBarCollapsed  bool    = false // 是否折叠 / collapsed?
+	sideBarDragging   bool    = false // 拖拽手柄是否处于拖动中 / is the drag handle being dragged?
+	sideBarDragOffset float32 = 0     // 拖动开始时「鼠标X − 左栏宽」的偏移，避免抓取瞬间跳变 / grab offset so the width doesn't jump on grab
+)
+
+const (
+	sideBarMinWidth float32 = 300 // 最小宽度，避免挤垮右栏 / min width so the right column keeps room
+	sideBarMaxWidth float32 = 720 // 最大宽度 / max width
+)
+
 // RootView 是 Shirei 即时模式的根视图，每帧重绘。
 // RootView is the Shirei immediate-mode root view, redrawn every frame.
 func RootView() {
@@ -47,17 +61,87 @@ func RootView() {
 		// Main body splits left/right: left = fixed-width control area (proxy list grows,
 		// proxy editor pinned to bottom); right = auto-height run log.
 		Container(Attrs(Row, Grow(1), Expand, Clip), func() {
-			// 左栏：固定宽度，竖向排布；代理列表用 Grow 动态占满剩余高度（过长内部滚动），
-			// 代理详情固定高度钉在底部。左栏整体高度不足时自然由上方窗口裁切（常见尺寸下不会触发）。
-			// Left column: fixed width, stacked vertically; the proxy list uses Grow to fill the
-			// remaining height dynamically (scrolls internally when long), and the proxy editor is
-			// fixed-height and pinned to the bottom.
-			Container(Attrs(FixWidth(350), Expand, Clip, Pad(10), Gap(10)), func() {
-				ControlPanel()
-				ServerPanel()
-				ProxyListPanel()   // Grow(1)：动态高度 / dynamic height
-				ProxyEditorPanel() // FixHeight：固定在底部 / pinned to the bottom
-			})
+			if sideBarCollapsed {
+			// 折叠态：仅一条窄条 + 展开按钮（▶）。窄条用 Row + CrossMid：
+			// Row 的 cross 轴是竖直方向，CrossMid 才能把按钮在整条高度内垂直居中
+			// （若用默认 Column，CrossMid 只管水平居中，按钮会贴顶）。
+			// Collapsed: a thin strip with an expand button (▶). The strip is a Row +
+			// CrossMid: a Row's cross axis is vertical, so CrossMid centers the button
+			// vertically across the full strip height (a default Column would only center
+			// horizontally and pin the button to the top).
+			Container(Attrs(Row, FixWidth(22), Expand, Background(0, 0, 92, 1), Pad(2), CrossMid), func() {
+					smallToggleButton("▶", func() { // 展开 / expand
+						sideBarCollapsed = false
+						RequestNextFrame()
+						persistPrefs()
+					})
+				})
+			} else {
+				// 展开态：左栏（宽度可变）+ 右侧拖拽手柄（含折叠按钮）。
+				// Expanded: the resizable left column + a drag handle (with the collapse button).
+				Container(Attrs(FixWidth(sideBarWidth), NoAnimate, Expand, Clip, Pad(10), Gap(10)), func() {
+					ControlPanel()
+					ServerPanel()
+					ProxyListPanel()   // Grow(1)：动态高度 / dynamic height
+					ProxyEditorPanel() // FixHeight：固定在底部 / pinned to the bottom
+				})
+			// 拖拽手柄 + 折叠按钮：左侧 6px 细线为拖拽热区（占满高度），
+			// 右侧贴一个垂直居中的窄小方块折叠按钮（◀，小字号三角）。手柄区自身 CrossMid，
+			// 直接把按钮容器在整条高度内居中，不依赖按钮容器的拉伸。
+			// Drag handle + collapse button: the left 6px line is the drag hotspot
+			// (full height); to its right sits a vertically-centered narrow square collapse
+			// button (◀, small-font triangle). The handle zone itself uses CrossMid so it
+			// centers the button container directly, without relying on it being stretched.
+			Container(Attrs(Row, FixWidth(22), Expand, CrossMid), func() {
+				// 拖拽热区（左侧细线，占满高度；宽度 4px）。
+				// Drag hotspot: the left thin line, full height; 4px wide.
+				Container(Attrs(FixWidth(4), Expand, Background(0, 0, 90, 1)), func() {
+					hovered := IsHovered()
+					if hovered {
+						ModAttrs(Background(210, 60, 55, 1)) // 悬停高亮（蓝） / hover tint
+					}
+						if hovered && IsClicked() {
+							// 记录抓取偏移，避免按下瞬间宽度跳到鼠标位置。
+							// Record the grab offset so the width doesn't snap to the cursor on press.
+							sideBarDragging = true
+							sideBarDragOffset = GetInputState().MousePoint[0] - sideBarWidth
+						}
+						if sideBarDragging {
+							// 用鼠标绝对 X 直接定位左栏右缘：向左拖→变窄，向右拖→变宽，
+							// 不依赖逐帧位移累加，方向/符号/丢帧都不会出错。
+							// Position the sidebar's right edge from the cursor's absolute X: drag
+							// left → narrower, drag right → wider. No per-frame delta accumulation,
+							// so direction/sign/dropped-frame bugs can't desync the width.
+							sideBarWidth = GetInputState().MousePoint[0] - sideBarDragOffset
+							if sideBarWidth < sideBarMinWidth {
+								sideBarWidth = sideBarMinWidth
+							} else if sideBarWidth > sideBarMaxWidth {
+								sideBarWidth = sideBarMaxWidth
+							}
+							RequestNextFrame()
+							// 松开检测用全局鼠标动作（拖拽中可能已离开手柄，不能依赖 IsHovered）。
+							// Release is detected from the global mouse action (the cursor may have
+							// left the handle mid-drag, so IsHovered can't be relied on).
+							if GetFrameInput().Mouse == MouseRelease {
+								sideBarDragging = false
+								persistPrefs()
+							}
+						}
+					})
+					// 折叠按钮容器：由手柄区 CrossMid 在整条高度内垂直居中；
+					// 窄小方块（◀，小字号三角），贴手柄线右侧。
+					// Collapse button container: centered vertically across the full height by
+					// the handle zone's CrossMid; a narrow square (◀, small-font triangle)
+					// sits just to the right of the drag line.
+					Container(Attrs(Grow(1), CrossMid), func() {
+						smallToggleButton("◀", func() { // 折叠 / collapse
+							sideBarCollapsed = true
+							RequestNextFrame()
+							persistPrefs()
+						})
+					})
+				})
+			}
 			// 右栏：运行日志，自适应高度
 			// Right column: run log, fills remaining height
 			Container(Attrs(Grow(1), Expand, Clip, Pad(10), Gap(10)), func() {

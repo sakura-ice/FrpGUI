@@ -15,8 +15,11 @@ import (
 // prefs 为持久化的用户偏好；与界面配置（frpc.toml）分开存放。
 // prefs holds persisted user preferences, stored separately from the frpc config.
 type prefs struct {
-	Lang string `json:"lang"` // 当前界面语言码 / active UI language code
-	Font string `json:"font"` // 当前全局 UI 字体族（""=系统默认） / active global UI font (""=system default)
+	Lang     string `json:"lang"`      // 当前界面语言码 / active UI language code
+	Font     string `json:"font"`      // 当前全局 UI 字体族（""=系统默认） / active global UI font (""=system default)
+	LogLevel string `json:"log_level"` // 日志级别（DEBUG/INFO/WARN/ERROR），默认 INFO / log level (default INFO)
+	SideBarWidth float32 `json:"sidebar_width"` // 左栏宽度（像素），默认 400 / left sidebar width in px (default 400)
+	SideBarCollapsed bool `json:"sidebar_collapsed"` // 左栏是否折叠 / whether the left sidebar is collapsed
 }
 
 // prefsPath 为偏好文件完整路径；由 initPrefs 按可执行文件所在目录设定。
@@ -49,6 +52,12 @@ func loadPrefs() prefs {
 		return p
 	}
 	_ = json.Unmarshal(data, &p)
+	// 应用左栏布局偏好（带范围钳制）；文件中缺省时保留编译期默认值（400 / 未折叠）。
+	// Apply left-sidebar layout prefs (clamped); missing values keep compile-time defaults.
+	if p.SideBarWidth >= sideBarMinWidth && p.SideBarWidth <= sideBarMaxWidth {
+		sideBarWidth = p.SideBarWidth
+	}
+	sideBarCollapsed = p.SideBarCollapsed
 	return p
 }
 
@@ -68,8 +77,14 @@ func savePrefs(p prefs) {
 	_ = os.WriteFile(prefsPath, data, 0644)
 }
 
-// persistPrefs 把当前的语言与字体选择写回偏好文件。
-// persistPrefs writes the current language and font choices back to the prefs file.
+// persistPrefs 把当前的语言、字体、日志级别与左栏布局写回偏好文件。
+// persistPrefs writes the current language, font, log level, and left-sidebar layout back.
 func persistPrefs() {
-	savePrefs(prefs{Lang: appLang, Font: appFontFamily})
+	savePrefs(prefs{
+		Lang:            appLang,
+		Font:            appFontFamily,
+		LogLevel:        appLogLevel,
+		SideBarWidth:    sideBarWidth,
+		SideBarCollapsed: sideBarCollapsed,
+	})
 }

@@ -32,6 +32,9 @@
   Vietnamese / Indonesian / Thai / Turkish); language packs are drop-in and can be hot-switched
   from the "Language" menu.
 - **Font picker**: dynamically enumerates every system font, with a one-click "System Default".
+- **Resizable + collapsible sidebar**: drag the right edge of the left control panel to resize it (220–720px);
+  click the ‹ button to collapse to a thin strip (» to expand). Width and collapsed state are saved to
+  `settings.json` and restored on launch.
 
 ---
 
@@ -107,6 +110,30 @@ Tray interactions:
 
 ---
 
+## Logging
+
+The app ships with an async file logger that is handy for troubleshooting and never slows the main
+program:
+
+- **Levels**: `DEBUG < INFO < WARN < ERROR`, default `INFO`. The level lives in the `log_level` field of
+  `settings.json` and takes effect after a restart.
+- **Non-blocking**: every log line is dispatched through a buffered channel to a background goroutine, so
+  the caller never blocks (on an extreme channel overflow it drops and counts entries instead of stalling).
+- **Day-partitioned**: `logs/<YYYY-MM-DD>/app.log` and `logs/<YYYY-MM-DD>/frpc.log`, with the day's folder
+  and file created automatically at midnight rollover.
+- **Two log files**:
+  - `app.log` — the app's own run log (self-check, config load, start/stop, import/export, errors); filtered
+    by `log_level`.
+  - `frpc.log` — the raw stdout/stderr of the frpc child process, **always recorded** (frpc carries its own
+    levels, so no filtering is applied).
+- **Locations**:
+  - Windows: `logs/` next to the executable (portable, colocated).
+  - macOS / Linux: follows the XDG convention — `~/Library/Caches/FrpGUI/logs` (macOS) or
+    `$XDG_CACHE_HOME/FrpGUI/logs` (Linux).
+- The live in-GUI log panel still works and is independent of the file logs.
+
+---
+
 ## Languages & Fonts
 
 - Add a language: copy `lang/zh-CN.toml` to `lang/<code>.toml`, translate the right-hand values, and set
@@ -127,7 +154,8 @@ FrpGUI/
 │   ├── menu.go           # Top menu (font/language/help) and font popup
 │   ├── handlers.go       # Button callbacks (start/stop/save/import/export)
 │   ├── config.go         # frpc.toml read/write
-│   ├── prefs.go          # settings.json preference persistence
+│   ├── prefs.go          # settings.json preference persistence (incl. log_level)
+│   ├── logger.go         # async, leveled, day-partitioned file logger (app / frpc)
 │   ├── process*.go       # frpc child-process management (platform split)
 │   ├── locale_*.go       # OS language detection (platform split)
 │   ├── tray_*.go         # System tray (Windows impl / empty impl elsewhere)
@@ -155,9 +183,10 @@ FrpGUI/
 
 - **macOS / Linux tray not implemented**: close quits for now (Windows already handles it by run state:
   running → tray, stopped → quit).
-- **macOS / Linux tray not implemented**: close quits for now.
 - **File dialog cgo dependency**: `sqweek/dialog` pulls in cgo on macOS/Linux, hurting pure-Go
   cross-compilation; planned to switch to a pure-Go implementation.
+- **Graceful log shutdown is only hooked into the Windows exit path**: on macOS / Linux the window close
+  relies on the periodic (per-second) flush, so an abnormal exit may lose the last ~1s of logs.
 - Packaging / distribution (installer / signing) is not handled yet.
 
 ---
