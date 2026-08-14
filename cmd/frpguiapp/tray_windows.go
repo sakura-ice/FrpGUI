@@ -10,9 +10,9 @@
 //   - 关键简化：不创建独立的「仅消息」宿主窗口（message-only window 在部分环境下
 //     CreateWindowExW 会失败）。改为把 Shirei 主窗口本身作为托盘通知窗口——托盘回调消息
 //     直接由已经子类化的 trayMainProc 一并处理，省掉一个窗口与一个独立的消息循环。
-//   - 子类化（subclass）Shirei 主窗口的 WndProc 来拦截 WM_CLOSE：测试阶段一律隐藏到托盘
-//     （不退出）；仅当用户从托盘菜单选择「退出」时才放行销毁。子类化必须在 UI 线程执行，
-//     故通过 trayCmdCh 派发。
+//   - 子类化（subclass）Shirei 主窗口的 WndProc 来拦截 WM_CLOSE：运行中则隐藏到托盘
+//     （不退出），未运行则直接退出；用户从托盘菜单选择「退出」时亦直接退出。子类化必须
+//     在 UI 线程执行，故通过 trayCmdCh 派发。
 //   - 所有需要触碰 Shirei 主窗口或 frpc 状态的操作，统一经 trayCmdCh 在主线程（每帧的
 //     RootView 中）执行，并用 shirei.RequestNextFrame() 保证该帧会被调度，避免竞态。
 //
@@ -24,8 +24,9 @@
 // callback messages are handled directly by the already-subclassed trayMainProc, removing a
 // whole window and its message loop. We subclass Shirei's main window WndProc to intercept
 // WM_CLOSE: during the test phase it always hides to tray (never quits); only the tray menu
-// "Exit" lets it destroy. Subclassing must happen on the UI thread, so it is dispatched via
-// trayCmdCh. Every operation that touches the Shirei window or frpc state runs on the UI
+// running it hides to tray (never quits), while stopped it quits directly; the tray menu
+// "Exit" also quits directly. Subclassing must happen on the UI thread, so it is dispatched
+// via trayCmdCh. Every operation that touches the Shirei window or frpc state runs on the UI
 // thread through trayCmdCh, and shirei.RequestNextFrame() guarantees that frame is scheduled.
 package main
 
@@ -166,17 +167,24 @@ func trayMainProc(hWnd, msg, wparam, lparam uintptr) uintptr {
 	switch uint32(msg) {
 	case wmClose:
 		if trayExiting {
-			// 用户从托盘菜单选择「退出」：清理托盘、停止 frpc、放行销毁。
-			// User chose "Exit" from the tray menu: clean tray, stop frpc, allow destroy.
+			// 用户从托盘菜单选择「退出」或已在退出流程：清理托盘、停止 frpc、放行销毁。
+			// User chose "Exit" from the tray menu (or exit already in progress): clean
+			// tray, stop frpc, allow destroy.
 			removeTrayIcon()
 			if frpc.IsRunning() {
 				_ = frpc.Stop()
 			}
 			return callWindowProc(origMainProc, hWnd, msg, wparam, lparam)
 		}
-		// 测试阶段：关闭按钮始终最小化到托盘，不退出。
-		// Test phase: the close button always minimizes to tray, never quits.
-		procShowWindow.Call(hWnd, swHide)
+		// 动态行为：运行中 → 关闭按钮最小化到托盘（不退出）；未运行 → 直接退出。
+		// Dynamic behavior: running → close minimizes to tray (no quit); stopped → quit.
+		if frpc.IsRunning() {
+			procShowWindow.Call(hWnd, swHide)
+			return 0
+		}
+		// 未运行：清理托盘后放行 WM_CLOSE，交给原始 WndProc 销毁窗口 → 进程退出。
+		// Not running: clean tray then let the original WndProc destroy the window → exit.
+		performExit()
 		return 0
 	case wmAppTrayNotify:
 		event := uint32(lparam) & 0xffff // LOWORD(lParam)：具体鼠标事件 / mouse event

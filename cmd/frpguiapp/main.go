@@ -82,12 +82,11 @@ func main() {
 	// Open centered on the primary monitor by default (must be called before Run; the
 	// Shirei backend handles per-platform placement).
 	app.CenterWindow()
-	// 启动系统托盘（Windows：当前为测试阶段，关闭按钮一律最小化到托盘，不退出；
-	// 后续按 frpc 运行状态动态决定最小化/退出）。须在 Run 之前调用——主窗口句柄
-	// 由托盘 goroutine 轮询取得后子类化。
-	// Start the system tray (Windows: during the test phase the close button always
-	// minimizes to tray and never quits; later this becomes run-state-dependent).
-	// Call before Run; the tray goroutine polls for the main window handle then subclasses.
+	// 启动系统托盘（Windows：运行中关闭→最小化到托盘，未运行关闭→直接退出）。
+	// 须在 Run 之前调用——主窗口句柄由托盘 goroutine 轮询取得后子类化。
+	// Start the system tray (Windows: close while running → minimize to tray; close
+	// while stopped → quit directly). Call before Run; the tray goroutine polls for
+	// the main window handle then subclasses.
 	initTray()
 	app.Run(RootView)
 }

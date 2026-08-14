@@ -1,0 +1,146 @@
+# FrpGUI
+
+> frpc（frp 内网穿透客户端）的跨平台图形化管理工具。轻量、原生、零依赖，让你不必手改配置文件或用命令行，就能轻松配置和管理内网穿透。
+
+![平台](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blue)
+![许可证](https://img.shields.io/badge/license-MIT-green)
+![语言](https://img.shields.io/badge/UI-Go%20%2B%20Shirei-orange)
+
+- **作者**：Mirai
+- **开源协议**：MIT License
+- **上游项目**：[frp (fatedier/frp)](https://github.com/fatedier/frp) · 官方文档 <https://gofrp.org>
+- **版本**：v1.0
+
+---
+
+## 功能特性
+
+- **跨平台原生程序**：Windows / macOS / Linux 均以原生二进制运行，界面风格自然。
+- **单一二进制、零依赖**：无 GTK / Qt 等运行时；最终产物体积小（约 10MB 量级）。
+- **配置管理**：图形化创建、编辑、保存、加载 `frpc.toml` 配置（服务端地址、端口、Token、代理规则增删改）。
+- **进程控制**：通过「启动 / 停止」按钮管理后台 frpc 子进程的生命周期。
+- **运行状态与日志**：清晰显示「已停止 / 运行中 / 启动失败 / 连接失败」等状态，并实时滚动展示 frpc 运行日志（支持一键复制）。
+- **导入 / 导出配置**：通过文件对话框导入或导出 `frpc.toml`。
+- **系统托盘（Windows）**：关闭按钮最小化到托盘；单击 / 双击托盘图标恢复窗口；右键菜单含「主界面 / 启动 / 停止 / 退出」。
+- **多语言**：内置简体中文与英文，语言包「放文件即生效」，可在「语言」菜单中热切换。
+- **字体选择**：动态枚举系统全部字体，可一键恢复「系统默认」。
+
+---
+
+## 下载与运行
+
+1. 从 [Releases](../../releases) 下载对应平台的可执行文件（或自行从源码构建，见下）。
+2. 把官方 frp 的 **`frpc`（`frpc.exe`）** 放到 FrpGUI 可执行文件**同目录**（或确保其在 `PATH` 中）。
+   - frpc 下载地址：<https://github.com/fatedier/frp/releases>
+3. 双击 `FrpGUI`（`FrpGUI.exe`）启动即可。
+
+> UI 默认语言按操作系统区域推断（中文环境默认简体中文，否则英文）；用户偏好（语言、字体）持久化在程序同目录的 `settings.json`。
+
+---
+
+## 从源码构建
+
+需要 Go 1.21+（本项目以 Go 1.26.x 验证）。
+
+```bash
+# 仓库根目录执行
+go mod tidy
+
+# Windows（GUI 子系统，无控制台黑框）
+go build -ldflags="-s -w -H windowsgui" -o FrpGUI.exe ./cmd/frpguiapp
+
+# macOS / Linux
+go build -ldflags="-s -w" -o FrpGUI ./cmd/frpguiapp
+```
+
+构建产物为单一二进制 `FrpGUI`（或 `FrpGUI.exe`）。
+
+---
+
+## 使用说明
+
+### 配置 frpc
+
+程序的服务器配置与代理规则都对应标准 `frpc.toml` 格式。你可以：
+
+- 在界面里直接填写「服务端地址 / 端口 / Token」并「新增代理」；
+- 用「保存配置」写回 `frpc.toml`；
+- 或用「导入配置 / 导出配置」在文件间搬运。
+
+首次启动若找不到 `frpc.toml`，会载入默认空配置（界面顶部显示「已加载：默认配置」）。可参考仓库内的 `frpc.example.toml` 模板。
+
+### 启动 / 停止
+
+点击「启动」会通过 `os/exec` 拉起同目录（或 PATH 中）的 `frpc` 子进程，并实时捕获其 stdout/stderr 日志到界面日志区；「停止」按 PID 精确终止该子进程。**程序只管理自己启动的 frpc，不会误杀你机器上其它正在运行的 frpc。**
+
+---
+
+## 系统托盘行为（Windows）
+
+关闭按钮的行为取决于 frpc 运行状态：
+
+- **运行中**：点击右上角关闭按钮 → 最小化到托盘（不直接退出程序），可从托盘恢复。
+- **未运行**：点击关闭按钮 → 直接退出程序。
+
+托盘交互：
+
+- 单击 / 双击托盘图标 → 恢复主窗口
+- 右键托盘图标 → 菜单：主界面 / 启动 / 停止 / 退出
+- 「退出」会干净地停止 frpc、移除托盘图标并关闭程序
+
+> macOS / Linux 暂未实现托盘，关闭按钮行为保持系统默认（直接关闭窗口）。
+
+---
+
+## 多语言与字体
+
+- 新增语言：复制 `lang/zh-CN.toml` 为 `lang/<语言码>.toml`，翻译右侧值并在文件内设置 `lang_name`，无需改代码，「语言」菜单会自动列出。
+- 也可用环境变量 `FRPGUI_LANG=<语言码>` 强制指定（如 `FRPGUI_LANG=en`）。
+- 字体在「字体」菜单中动态枚举系统字体选择，可随时恢复「系统默认」。
+
+---
+
+## 项目结构
+
+```
+FrpGUI/
+├── cmd/frpguiapp/        # 程序入口与全部 GUI / 进程 / 配置 / 托盘 / 语言源码
+│   ├── main.go           # 入口：偏好、语言、配置加载、窗口/图标/托盘初始化
+│   ├── panels.go         # 主界面（RootView）与各面板、托盘命令消费
+│   ├── menu.go           # 顶部菜单（字体/语言/帮助）与字体弹窗
+│   ├── handlers.go       # 按钮回调（启动/停止/保存/导入导出）
+│   ├── config.go         # frpc.toml 读写
+│   ├── prefs.go          # settings.json 偏好持久化
+│   ├── process*.go       # frpc 子进程管理（平台拆分）
+│   ├── locale_*.go       # OS 语言推断（平台拆分）
+│   ├── tray_*.go         # 系统托盘（Windows 实装 / 其它平台空实现）
+│   └── icon/             # 图标资源（PNG embed + Windows .syso）
+├── lang/                 # 语言包（zh-CN.toml / en.toml …）
+├── docs/                 # 踩坑记录与说明文档
+├── frpc.example.toml     # 配置模板（可入库）
+├── go.mod / go.sum
+└── .gitignore
+```
+
+---
+
+## 技术栈
+
+- **语言**：Go
+- **GUI 框架**：[Shirei](https://github.com/hasenhox/shirei)（纯 Go、无 CGO、即时模式 IMGUI）——契合「单一二进制、零依赖」目标。
+- **依赖**：`go.hasen.dev/shirei`（GUI）、`github.com/pelletier/go-toml/v2`（TOML 解析）、`github.com/sqweek/dialog`（macOS/Linux 文件对话框，待替换为纯 Go）。
+
+---
+
+## 已知限制 / 后续计划
+
+- **macOS / Linux 托盘未实现**：当前关闭即退出（Windows 已按运行状态动态处理：运行中→托盘，未运行→退出）。
+- **macOS / Linux 托盘未实现**：当前关闭即退出。
+- **文件对话框 cgo 依赖**：`sqweek/dialog` 在 macOS/Linux 引入 cgo，影响纯 Go 交叉编译；计划改为纯 Go 实现。
+- 打包分发（安装包 / 签名）尚未处理。
+
+---
+
+## 许可证
+
+[MIT License](LICENSE) © 2026 Mirai. FrpGUI 是 frp 生态的第三方图形化工具，遵循 frp 的开源精神。

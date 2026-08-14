@@ -1,0 +1,166 @@
+# FrpGUI
+
+> A cross-platform graphical manager for **frpc** (the frp reverse-proxy client). Lightweight,
+> native, and zero-dependency — configure and operate your intranet penetration tunnels without
+> hand-editing config files or touching the command line.
+
+![platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blue)
+![license](https://img.shields.io/badge/license-MIT-green)
+![UI](https://img.shields.io/badge/UI-Go%20%2B%20Shirei-orange)
+
+- **Author**: Mirai
+- **License**: MIT License
+- **Upstream**: [frp (fatedier/frp)](https://github.com/fatedier/frp) · Docs <https://gofrp.org>
+- **Version**: v1.0
+
+---
+
+## Features
+
+- **Cross-platform native apps**: runs natively on Windows / macOS / Linux with a natural look.
+- **Single binary, zero dependencies**: no GTK / Qt runtime; small footprint (roughly ~10MB).
+- **Config management**: graphically create, edit, save, and load `frpc.toml` (server address, port,
+  token, and proxy rules with add/edit/delete).
+- **Process control**: Start / Stop buttons manage the lifecycle of the background frpc child process.
+- **Status & logs**: clearly shows states like "Stopped / Running / Start failed / Connection failed",
+  and streams frpc logs in a live, auto-scrolling view (with one-click copy).
+- **Import / Export config**: import or export `frpc.toml` via a file dialog.
+- **System tray (Windows)**: the close button minimizes to the tray; single/double-click the tray icon
+  restores the window; the right-click menu has "Main window / Start / Stop / Exit".
+- **Multi-language**: built-in Simplified Chinese and English; language packs are drop-in and can be
+  hot-switched from the "Language" menu.
+- **Font picker**: dynamically enumerates every system font, with a one-click "System Default".
+
+---
+
+## Download & Run
+
+1. Download the executable for your platform from [Releases](../../releases) (or build from source below).
+2. Place the official frp **`frpc` (`frpc.exe`)** in the **same directory** as the FrpGUI executable
+   (or ensure it is on your `PATH`).
+   - frpc download: <https://github.com/fatedier/frp/releases>
+3. Double-click `FrpGUI` (`FrpGUI.exe`) to launch.
+
+> The default UI language is inferred from the OS locale (Simplified Chinese on a Chinese-locale OS,
+> otherwise English). User preferences (language, font) are persisted to `settings.json` beside the
+> executable.
+
+---
+
+## Build from source
+
+Requires Go 1.21+ (verified with Go 1.26.x).
+
+```bash
+# Run from the repo root
+go mod tidy
+
+# Windows (GUI subsystem, no console window)
+go build -ldflags="-s -w -H windowsgui" -o FrpGUI.exe ./cmd/frpguiapp
+
+# macOS / Linux
+go build -ldflags="-s -w" -o FrpGUI ./cmd/frpguiapp
+```
+
+The build output is a single binary `FrpGUI` (or `FrpGUI.exe`).
+
+---
+
+## Usage
+
+### Configure frpc
+
+The server settings and proxy rules all map to the standard `frpc.toml` format. You can:
+
+- Fill in "Server address / port / Token" directly in the UI and "Add proxy";
+- "Save config" to write back `frpc.toml`;
+- Or use "Import config / Export config" to move configs between files.
+
+On first launch, if `frpc.toml` is not found, a default empty config is loaded (the top of the UI shows
+"Loaded: Default config"). See the `frpc.example.toml` template in the repo.
+
+### Start / Stop
+
+Clicking "Start" spawns the `frpc` child process (from the same directory or `PATH`) via `os/exec` and
+streams its stdout/stderr logs into the log panel in real time; "Stop" terminates that child by its exact
+PID. **The app only manages the frpc it started itself — it will never kill other frpc processes
+running on your machine.**
+
+---
+
+## System tray behavior (Windows)
+
+The close button's behavior depends on frpc's running state:
+
+- **Running**: clicking the close button minimizes to the tray (it does not quit directly); restore from the tray.
+- **Stopped**: clicking the close button quits the app directly.
+
+Tray interactions:
+
+- Single / double-click the tray icon → restore the main window
+- Right-click the tray icon → menu: Main window / Start / Stop / Exit
+- "Exit" cleanly stops frpc, removes the tray icon, and closes the app
+
+> macOS / Linux have no tray yet; the close button keeps the system default (closes the window).
+
+---
+
+## Languages & Fonts
+
+- Add a language: copy `lang/zh-CN.toml` to `lang/<code>.toml`, translate the right-hand values, and set
+  `lang_name` inside the file. No code change needed — the "Language" menu lists it automatically.
+- You can also force a language with the env var `FRPGUI_LANG=<code>` (e.g. `FRPGUI_LANG=en`).
+- Fonts are enumerated dynamically from the system in the "Font" menu; you can restore "System Default"
+  at any time.
+
+---
+
+## Project structure
+
+```
+FrpGUI/
+├── cmd/frpguiapp/        # Entry point and all GUI / process / config / tray / i18n sources
+│   ├── main.go           # Entry: prefs, language, config load, window/icon/tray init
+│   ├── panels.go         # Main UI (RootView) and panels, drains tray commands
+│   ├── menu.go           # Top menu (font/language/help) and font popup
+│   ├── handlers.go       # Button callbacks (start/stop/save/import/export)
+│   ├── config.go         # frpc.toml read/write
+│   ├── prefs.go          # settings.json preference persistence
+│   ├── process*.go       # frpc child-process management (platform split)
+│   ├── locale_*.go       # OS language detection (platform split)
+│   ├── tray_*.go         # System tray (Windows impl / empty impl elsewhere)
+│   └── icon/             # Icon assets (PNG embed + Windows .syso)
+├── lang/                 # Language packs (zh-CN.toml / en.toml …)
+├── docs/                 # Pitfall notes and docs
+├── frpc.example.toml     # Config template (committed)
+├── go.mod / go.sum
+└── .gitignore
+```
+
+---
+
+## Tech stack
+
+- **Language**: Go
+- **GUI framework**: [Shirei](https://github.com/hasenhox/shirei) (pure Go, no CGO, immediate-mode
+  IMGUI) — fits the "single binary, zero dependencies" goal.
+- **Dependencies**: `go.hasen.dev/shirei` (GUI), `github.com/pelletier/go-toml/v2` (TOML parsing),
+  `github.com/sqweek/dialog` (macOS/Linux file dialog; to be replaced with a pure-Go impl).
+
+---
+
+## Known limitations / Roadmap
+
+- **macOS / Linux tray not implemented**: close quits for now (Windows already handles it by run state:
+  running → tray, stopped → quit).
+- **macOS / Linux tray not implemented**: close quits for now.
+- **File dialog cgo dependency**: `sqweek/dialog` pulls in cgo on macOS/Linux, hurting pure-Go
+  cross-compilation; planned to switch to a pure-Go implementation.
+- Packaging / distribution (installer / signing) is not handled yet.
+
+---
+
+## License
+
+[MIT License](LICENSE) © 2026 Mirai. FrpGUI is a third-party graphical tool in the frp ecosystem,
+following frp's open-source spirit.
