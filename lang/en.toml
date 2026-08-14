@@ -28,6 +28,12 @@ about_desc = "A graphical config & management tool for frpc"
 about_copyright = "© 2026 FrpGUI · MIT License"
 about_close = "Close"
 
+# System tray right-click menu (Windows: close while running → minimize to tray)
+tray_main = "Main Window"
+tray_start = "Start"
+tray_stop = "Stop"
+tray_exit = "Exit"
+
 # Control-panel buttons (import/export/save/add proxy)
 menu_import = "Import"
 menu_export = "Export"

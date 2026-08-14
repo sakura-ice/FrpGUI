@@ -31,6 +31,12 @@ about_desc = "frpc 的图形化配置与管理工具"
 about_copyright = "© 2026 FrpGUI · MIT License"
 about_close = "关闭"
 
+# 系统托盘右键菜单（Windows：运行中关闭→最小化到托盘）
+tray_main = "主界面"
+tray_start = "启动"
+tray_stop = "停止"
+tray_exit = "退出"
+
 # 控制区按钮（导入/导出/保存/新增代理）
 menu_import = "导入配置"
 menu_export = "导出配置"

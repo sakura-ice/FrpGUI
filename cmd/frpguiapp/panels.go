@@ -27,6 +27,13 @@ func RootView() {
 		handleIO(r)
 	default:
 	}
+	// 执行托盘派发到主线程的操作（子类化 / 启动停止切换等）。
+	// Run tray-dispatched UI-thread work (subclass / start-stop toggle, etc.).
+	select {
+	case f := <-trayCmdCh:
+		f()
+	default:
+	}
 
 	// 根容器统一指定 UI 字体，确保中文在所有控件（标签/按钮/输入框）中完整显示。
 	// Pin the UI font on the root container so CJK renders fully across all widgets
