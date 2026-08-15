@@ -231,6 +231,16 @@ func (m *FrpcManager) LogLines() []string {
 	return out
 }
 
+// ClearLogs 清空内存中的进程日志副本（仅影响界面显示；磁盘文件日志不受影响）。
+// ClearLogs empties the in-memory process-log copy (display only; the on-disk file log is
+// untouched).
+func (m *FrpcManager) ClearLogs() {
+	m.mu.Lock()
+	m.log = nil
+	m.mu.Unlock()
+	bumpLog()
+}
+
 // Status 返回当前状态文案：按当前语言翻译状态代码，若有错误详情则附在后面（技术信息不翻译）。
 // Status returns the localized status label: the status code is translated via T() for the
 // active language, and any technical error detail is appended (untranslated).

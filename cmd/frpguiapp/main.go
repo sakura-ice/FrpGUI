@@ -12,7 +12,6 @@ package main
 
 import (
 	_ "embed"
-	"path/filepath"
 
 	app "go.hasen.dev/shirei/app"
 )
@@ -27,10 +26,6 @@ import (
 // window icon uses PNG; the EXE file icon uses a multi-size .ico via resource.syso.)
 //go:embed icon/icon.png
 var iconPNG []byte
-
-// configPath 为运行时配置文件名（与程序同目录，已被 .gitignore 排除）。
-// configPath is the runtime config file name (colocated with the exe, excluded by .gitignore).
-const configPath = "frpc.toml"
 
 func main() {
 	// 单实例锁：先于一切初始化获取。若已被另一实例持有，则激活已有窗口并退出，
@@ -95,15 +90,21 @@ func main() {
 	// instead of re-scanning every frame.
 	scanFontFamilies()
 
+	// 初始化多配置档案：计算 profiles/ 目录、确保 default 档案存在，并把 configPath
+	// 指向当前激活档案（偏好里记录的，否则 default）。必须在 LoadConfig 之前。
+	// Init multi-config profiles: compute the profiles/ dir, ensure a default profile exists,
+	// and point configPath at the active profile (from prefs, else "default"). Must run before
+	// LoadConfig.
+	initProfiles()
+
 	cfg, loaded, err := LoadConfig(configPath)
 	appState.cfg = cfg
 	appState.loaded = loaded
-	appState.serverPortBuf = portDisplay(cfg.ServerPort)
-	if loaded {
-		appState.cfgName = filepath.Base(configPath)
-	} else {
-		appState.cfgName = T("status_default_cfg")
-	}
+	// 回填所有字符串缓冲（服务端端口、连接池/心跳/admin 端口等），让输入框显示磁盘真实值。
+	// Refill every string buffer (server port, pool/heartbeat/admin ports…) so inputs show
+	// the on-disk values.
+	loadConfigBuffers()
+	appState.cfgName = activeProfile
 	if err != nil {
 		pushAppLogWarn(Tf("log_cfg_err", err.Error()))
 	}

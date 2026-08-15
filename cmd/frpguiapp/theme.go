@@ -3,9 +3,9 @@
 
 // theme.go：主题配色系统——把散落在各面板的硬编码 HSL 颜色集中为「语义角色」。
 // 设计上只有一个维度「主题」：每个主题自带它应当呈现的明暗走向——
-//   · 浅色主题（简约/minimal、蓝色/blue、绿色/green、粉色/pink、橙色/orange、咖啡/coffee、
+//   · 浅色主题（浅色/minimal、蓝色/blue、绿色/green、粉色/pink、橙色/orange、咖啡/coffee、
 //     薄荷/mint）用「马卡龙」淡色背景 + 黑色文字（HSL 的 L 值大即亮）；
-//   · 深色主题（dark）用低亮度背景 + 白色文字，仅此一套（中性灰暗色，即「简约」的深色版）。
+//   · 深色主题（dark）用低亮度背景 + 白色文字，仅此一套（中性灰暗色，即「浅色」的深色版）。
 // 不再单独区分「模式」：彩色主题只提供浅色（深色下不好看，故不提供），独立的「深色」主题
 // 满足暗色需求。每个主题只需声明 hue + sat（中性主题用 0/0），由 buildLight/buildDark 派生
 // 全部 25 个语义角色，无需为每种配色各写一份长调色板；深色主题额外用 Dark:true 标记。
@@ -73,7 +73,7 @@ type theme struct {
 
 // themeDef 是主题的可编辑定义：只需声明一个主色相 hue（0-360）与主饱和度 sat（0-100），
 // 以及可选的浅/深模式下蒙在交互色上的额外饱和度（用于让有色主题在浅色下更「马卡龙」、
-// 在深色下更明艳）。中性主题（如「简约」）用 hue=0 sat=0 即可，交互色退化为无彩灰阶。
+// 在深色下更明艳）。中性主题（如「浅色」）用 hue=0 sat=0 即可，交互色退化为无彩灰阶。
 // themeDef is the editable theme definition: just a primary hue + sat, plus optional extra
 // saturation layered onto interaction colors per mode. A neutral theme uses hue=0 sat=0.
 type themeDef struct {
@@ -82,11 +82,11 @@ type themeDef struct {
 	Sat         float32 // 主饱和度 0-100 / primary saturation
 	LightTint   float32 // 浅色模式下追加到交互色的饱和度（默认 6）/ extra sat in light mode (default 6)
 	DarkTint    float32 // 深色模式下追加到交互色的饱和度（默认 18）/ extra sat in dark mode (default 18)
-	DarkAccentL float32 // 深色模式下强调色的亮度 L（默认 62；中性主题用 64 更亮） / accent L in dark mode
+	DarkAccentL float32 // 深色模式下彩色主题强调色的亮度 L（中性主题固定用 50，更暗不发白） / accent L in dark mode for colored themes
 	Dark        bool    // 该主题是否以深色呈现（仅内置 "dark" 为 true；其余浅色主题为 false） / render dark?
 }
 
-// defaultThemeDefs 仅保留「硬编码保底」的两个内置主题：简约（minimal，浅色默认）与
+// defaultThemeDefs 仅保留「硬编码保底」的两个内置主题：浅色（minimal，浅色默认）与
 // 深色（dark）。二者永远存在——即便用户删光了所有 theme/*.toml，也不会出现「没有主题可用」。
 // 其余彩色主题（蓝/绿/粉/橙/咖啡/薄荷）改为纯文件扩展：放一份 theme/<id>.toml 即生效，
 // 取色完全由文件里的 hue/sat 决定，用户可照已有的 blue.toml 等范例自制。
@@ -96,7 +96,7 @@ type themeDef struct {
 // appears automatically; users copy an existing example like blue.toml to roll their own.
 func defaultThemeDefs() map[string]themeDef {
 	return map[string]themeDef{
-		"minimal": {Name: "Minimal", Hue: 0, Sat: 0, LightTint: 0, DarkTint: 0, DarkAccentL: 64},
+		"minimal": {Name: "Light", Hue: 0, Sat: 0, LightTint: 0, DarkTint: 0, DarkAccentL: 64},
 		"dark":    {Name: "Dark", Hue: 0, Sat: 0, Dark: true, DarkAccentL: 64},
 	}
 }
@@ -119,12 +119,39 @@ func clamp01(v float32) float32 {
 // (very high L) with black text (L near 0).
 func buildLight(d themeDef) theme {
 	a := d.LightTint // 浅色模式下交互色的额外饱和度 / extra interaction sat in light mode
+	neutral := d.Sat == 0
+	// 彩色主题的背景才带一缕淡彩（cf=1）；中性主题（浅色）cf=0，背景纯灰、无暖调（避免深灰偏咖啡）。
+	// Only colored themes get a faint background tint (cf=1); neutral themes use cf=0 → pure
+	// gray backgrounds with no warm cast (so dark gray never reads as coffee/brown).
+	cf := float32(0)
+	if !neutral {
+		cf = 1
+	}
+	// 交互色：中性主题不加饱和增量（强调色/选中边保持纯灰）；彩色主题加 bump 让强调色更鲜亮。
+	// Interaction colors: neutral themes stay gray; colored themes add bump for a vivid accent.
+	bump := float32(0)
+	rb := float32(0)
+	if !neutral {
+		bump = 22
+		rb = 18
+	}
+	// 选中/强调亮度：浅色模式用户要求更浅（白底上更素雅），故中性主题取 62，彩色主题保留 50。
+	// Selected/accent lightness: light mode wants a LIGHTER gray (subtle on white) → 62 for
+	// neutral; colored themes keep 50.
+	accentL := float32(50)
+	selBorderL := float32(45)
+	fieldBorderL := float32(42)
+	if neutral {
+		accentL = 62
+		selBorderL = 58
+		fieldBorderL = 55
+	}
 	return theme{
 		Name:              d.Name,
-		RootBg:            hsl(d.Hue, d.Sat+4, 96, 1),
-		MenuBarBg:         hsl(d.Hue, d.Sat+10, 88, 1),
-		PanelBg:           hsl(d.Hue, d.Sat+6, 100, 1),
-		PanelBorder:       hsl(d.Hue, d.Sat+12, 70, 0.22),
+		RootBg:            hsl(d.Hue, d.Sat+4*cf, 96, 1),
+		MenuBarBg:         hsl(d.Hue, d.Sat+10*cf, 88, 1),
+		PanelBg:           hsl(d.Hue, d.Sat+6*cf, 100, 1),
+		PanelBorder:       hsl(d.Hue, d.Sat+12*cf, 70, 0.22),
 		ButtonBg:          hsl(d.Hue, d.Sat+a, 93, 1),
 		ButtonBgHover:     hsl(d.Hue, d.Sat+a, 86, 1),
 		ButtonText:        hsl(d.Hue, d.Sat, 18, 1),
@@ -132,17 +159,17 @@ func buildLight(d themeDef) theme {
 		TextSecondary:     hsl(d.Hue, d.Sat, 25, 1),
 		TextMuted:         hsl(d.Hue, d.Sat, 38, 1),
 		HoverBg:           hsl(d.Hue, d.Sat+a, 90, 1),
-		RowHoverBg:        hsl(d.Hue, d.Sat+a+4, 89, 1),
-		RowSelectedBorder: hsl(d.Hue, d.Sat+a+18, 45, 1),
-		RowBgA:            hsl(d.Hue, d.Sat+6, 97, 1),
-		RowBgB:            hsl(d.Hue, d.Sat+6, 93, 1),
-		DragLineBg:        hsl(d.Hue, d.Sat+10, 85, 1),
-		DragLineHover:     hsl(d.Hue, d.Sat+a+22, 50, 1),
-		StripBg:           hsl(d.Hue, d.Sat+a, 91, 1),
+		RowHoverBg:        hsl(d.Hue, d.Sat+a+4*cf, 89, 1),
+		RowSelectedBorder: hsl(d.Hue, d.Sat+a*cf+rb, selBorderL, 1),
+		RowBgA:            hsl(d.Hue, d.Sat+6*cf, 97, 1),
+		RowBgB:            hsl(d.Hue, d.Sat+6*cf, 93, 1),
+		DragLineBg:        hsl(d.Hue, d.Sat+10*cf, 85, 1),
+		DragLineHover:     hsl(d.Hue, d.Sat+a*cf+bump, accentL, 1),
+		StripBg:           hsl(d.Hue, d.Sat+a*cf, 91, 1),
 		OverlayBg:         hsl(d.Hue, d.Sat, 0, 0.4),
-		FieldHoverBorder:  hsl(d.Hue, d.Sat+a+18, 42, 0.5),
-		BorderSubtle:      hsl(d.Hue, d.Sat+8, 60, 0.16),
-		Accent:            hsl(d.Hue, d.Sat+a+22, 50, 1),
+		FieldHoverBorder:  hsl(d.Hue, d.Sat+a*cf+rb, fieldBorderL, 0.5),
+		BorderSubtle:      hsl(d.Hue, d.Sat+8*cf, 60, 0.16),
+		Accent:            hsl(d.Hue, d.Sat+a*cf+bump, accentL, 1),
 		StatusIdle:        hsl(d.Hue, d.Sat, 35, 1),
 		StatusRunning:     hsl(135, 50, 38, 1),
 		StatusError:       hsl(0, 70, 45, 1),
@@ -155,16 +182,38 @@ func buildLight(d themeDef) theme {
 // white text; interaction colors are more vivid than in light mode.
 func buildDark(d themeDef) theme {
 	a := d.DarkTint // 深色模式下交互色的额外饱和度 / extra interaction sat in dark mode
-	accentL := d.DarkAccentL
-	if accentL == 0 {
-		accentL = 62
+	neutral := d.Sat == 0
+	cf := float32(0)
+	if !neutral {
+		cf = 1
+	}
+	// 选中/强调亮度：深色模式用户要求更深（不再发白），故中性主题取 50，彩色主题沿用 DarkAccentL。
+	// Selected/accent lightness: dark mode wants a DARKER gray (no longer washed-out) → 50 for
+	// neutral; colored dark themes use DarkAccentL.
+	accentL := float32(50)
+	selBorderL := float32(58)
+	if !neutral {
+		accentL = d.DarkAccentL
+		if accentL == 0 {
+			accentL = 64
+		}
+		selBorderL = accentL + 8
+	}
+	// 同 buildLight：中性主题背景纯灰、更深（黑+深灰），彩色主题带淡彩。
+	// Same as buildLight: neutral backgrounds pure gray and deeper (black + dark gray); colored
+	// themes get a faint tint.
+	bump := float32(0)
+	rb := float32(0)
+	if !neutral {
+		bump = 20
+		rb = 20
 	}
 	return theme{
 		Name:              d.Name,
-		RootBg:            hsl(d.Hue, d.Sat+4, 16, 1),
-		MenuBarBg:         hsl(d.Hue, d.Sat+8, 22, 1),
-		PanelBg:           hsl(d.Hue, d.Sat+6, 20, 1),
-		PanelBorder:       hsl(d.Hue, d.Sat+10, 100, 0.14),
+		RootBg:            hsl(d.Hue, d.Sat+4*cf, 14, 1),
+		MenuBarBg:         hsl(d.Hue, d.Sat+8*cf, 20, 1),
+		PanelBg:           hsl(d.Hue, d.Sat+6*cf, 18, 1),
+		PanelBorder:       hsl(d.Hue, d.Sat+10*cf, 100, 0.14),
 		ButtonBg:          hsl(d.Hue, d.Sat+a, 32, 1),
 		ButtonBgHover:     hsl(d.Hue, d.Sat+a, 42, 1),
 		ButtonText:        hsl(d.Hue, d.Sat, 92, 1),
@@ -172,17 +221,17 @@ func buildDark(d themeDef) theme {
 		TextSecondary:     hsl(d.Hue, d.Sat, 78, 1),
 		TextMuted:         hsl(d.Hue, d.Sat, 60, 1),
 		HoverBg:           hsl(d.Hue, d.Sat+a, 30, 1),
-		RowHoverBg:        hsl(d.Hue, d.Sat+a+4, 28, 1),
-		RowSelectedBorder: hsl(d.Hue, d.Sat+a+20, accentL+8, 1),
-		RowBgA:            hsl(d.Hue, d.Sat+6, 23, 1),
-		RowBgB:            hsl(d.Hue, d.Sat+6, 18, 1),
-		DragLineBg:        hsl(d.Hue, d.Sat+8, 35, 1),
-		DragLineHover:     hsl(d.Hue, d.Sat+a+20, accentL, 1),
-		StripBg:           hsl(d.Hue, d.Sat+a, 26, 1),
+		RowHoverBg:        hsl(d.Hue, d.Sat+a+4*cf, 28, 1),
+		RowSelectedBorder: hsl(d.Hue, d.Sat+a*cf+rb, selBorderL, 1),
+		RowBgA:            hsl(d.Hue, d.Sat+6*cf, 23, 1),
+		RowBgB:            hsl(d.Hue, d.Sat+6*cf, 18, 1),
+		DragLineBg:        hsl(d.Hue, d.Sat+8*cf, 35, 1),
+		DragLineHover:     hsl(d.Hue, d.Sat+a*cf+bump, accentL, 1),
+		StripBg:           hsl(d.Hue, d.Sat+a*cf, 26, 1),
 		OverlayBg:         hsl(d.Hue, d.Sat, 0, 0.55),
-		FieldHoverBorder:  hsl(d.Hue, d.Sat+a+20, 100, 0.4),
-		BorderSubtle:      hsl(d.Hue, d.Sat+8, 100, 0.1),
-		Accent:            hsl(d.Hue, d.Sat+a+20, accentL, 1),
+		FieldHoverBorder:  hsl(d.Hue, d.Sat+a*cf+rb, 100, 0.4),
+		BorderSubtle:      hsl(d.Hue, d.Sat+8*cf, 100, 0.1),
+		Accent:            hsl(d.Hue, d.Sat+a*cf+bump, accentL, 1),
 		StatusIdle:        hsl(d.Hue, d.Sat, 75, 1),
 		StatusRunning:     hsl(135, 55, 55, 1),
 		StatusError:       hsl(0, 75, 60, 1),
@@ -273,14 +322,14 @@ func themeFile(id string) string {
 }
 
 // builtinThemeOrder 定义「硬编码保底」内置主题在「主题」菜单中的固定展示顺序：
-// 简约（默认主题）置顶，深色紧随其后；其余彩色主题均为 theme/*.toml 文件扩展，
+// 浅色（默认主题）置顶，深色紧随其后；其余彩色主题均为 theme/*.toml 文件扩展，
 // 不在本表中，由 enumerateThemes 扫描目录后按字母排序排在最后。
 // builtinThemeOrder fixes the display order of the hard-coded fallback themes in the Theme
 // menu: minimal (default) on top, dark right beneath it. The colored themes are file
 // extensions (theme/*.toml), scanned and appended last in alphabetical order.
 var builtinThemeOrder = []string{
 	"minimal", // 默认主题置顶 / default theme on top
-	"dark",    // 深色紧随简约 / dark right beneath minimal
+	"dark",    // 深色紧随浅色 / dark right beneath Light
 }
 
 // enumerateThemes 枚举所有可用主题：内置集合按 builtinThemeOrder 固定顺序输出（恒在），

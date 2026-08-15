@@ -134,7 +134,7 @@ func ioPickerPopup() {
 		boxW, boxH := float32(460), float32(520)
 		// 暗色遮罩：覆盖整个窗口，点击任意处取消。
 		// Dim backdrop: covers the whole window; clicking anywhere cancels.
-		Container(Attrs(FixWidth(winW), FixHeight(winH), NoClip, BackgroundVec(Th.OverlayBg)), func() {
+		Container(Attrs(FixWidth(winW), FixHeight(winH), NoClip, fillBg(Th.OverlayBg)), func() {
 			ModAttrs(FloatVec(Vec2{0, 0}))
 			if IsClicked() {
 				ioPickerCancel()
@@ -143,7 +143,7 @@ func ioPickerPopup() {
 		// 卡片：固定尺寸并居中；标题 + 当前目录 + 上级/文件名 + 可滚动列表 + 按钮。
 		// Card: fixed-size and centered; title + current dir + up/filename + scrollable list + buttons.
 		attrs := []AttrsFn{FixWidth(boxW), FixHeight(boxH), Corners(8),
-			Pad(12), Gap(8), BackgroundVec(Th.PanelBg),
+			Pad(12), Gap(8), fillBg(Th.PanelBg),
 			BorderWidth(1), BorderColorVec(Th.PanelBorder), NoClip}
 		attrs = append(attrs, uiFontAttrs()...)
 		Container(Attrs(attrs...), func() {
@@ -156,7 +156,7 @@ func ioPickerPopup() {
 			// 当前目录（单行展示，Clip 防溢出，过长由滚动/省略处理）。
 			// Current directory (single line, clipped against overflow).
 			Container(Attrs(Row, Expand, CrossAlign(AlignMiddle), Pad2(4, 6), Gap(6),
-				BackgroundVec(Th.RowBgA), Corners(4), Clip), func() {
+				fillBg(Th.RowBgA), Corners(4), Clip), func() {
 				Label(ioPickerDir, FontSize(12))
 			})
 			// 顶部行：上级按钮（左） + 文件名输入框（右，固定宽，不依赖侧栏宽度）。
@@ -180,7 +180,7 @@ func ioPickerPopup() {
 				inCfg.Padding = Vec4{4, 4, 4, 4} // 与下方 PadVec 完全一致，保证文本垂直居中
 				inBoxH := inCfg.FontSize + inCfg.Padding[1] + inCfg.Padding[3]
 				Container(Attrs(FixWidth(inW), FixHeight(inBoxH), Focusable, Corners(6),
-					BackgroundVec(Th.PanelBg), BorderWidth(1), BorderColorVec(Th.PanelBorder),
+					fillBg(Th.PanelBg), BorderWidth(1), BorderColorVec(Th.PanelBorder),
 					PadVec(inCfg.Padding), Clip), func() {
 					if IsHovered() {
 						ModAttrs(BorderWidth(2), BorderColorVec(Th.FieldHoverBorder))
@@ -195,7 +195,7 @@ func ioPickerPopup() {
 			// 文件列表（可滚动；Grow+MaxHeight 钳定视口，ScrollBars 才有效）。
 			// File list (scrollable; Grow + MaxHeight clamp the viewport so ScrollBars work).
 			Container(Attrs(Expand, Grow(1), MaxHeight(boxH-220), Pad2(4, 0), Gap(2),
-				BackgroundVec(Th.RowBgA), Corners(4), Clip), func() {
+				fillBg(Th.RowBgA), Corners(4), Clip), func() {
 				ScrollOnInput()
 				ScrollBars()
 				for _, e := range ioPickerList(ioPickerDir) {
@@ -205,9 +205,9 @@ func ioPickerPopup() {
 						label += "/"
 					}
 					Container(Attrs(Row, Expand, CrossAlign(AlignMiddle), Pad2(4, 8), Gap(8),
-						BackgroundVec(Th.PanelBg), NoClip), func() {
+						fillBg(Th.PanelBg), NoClip), func() {
 						if IsHovered() {
-							ModAttrs(BackgroundVec(Th.RowHoverBg))
+							ModAttrs(fillBg(Th.RowHoverBg))
 						}
 						if IsClicked() {
 							if entry.isDir {

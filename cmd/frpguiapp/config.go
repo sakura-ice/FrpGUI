@@ -8,38 +8,383 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	toml "github.com/pelletier/go-toml/v2"
 )
 
-// Auth 对应 frpc.toml 中的 [auth] 表，存放鉴权方式与服务端 Token。
-// Auth maps to the [auth] table in frpc.toml: auth method and server token.
+// ===== 服务端（common）配置 =====
+
+// Auth 对应 frpc.toml 中的 [auth] 表：鉴权方式与服务端 Token / OIDC 参数。
+// Auth maps to the [auth] table in frpc.toml: auth method, server token, and OIDC params.
 type Auth struct {
-	Method string `toml:"method,omitempty"` // 鉴权方式，frp 默认 token / Auth method, frp default is "token"
-	Token  string `toml:"token,omitempty"`  // 服务端鉴权 Token / Server auth token
+	Method           string `toml:"method,omitempty"`           // 鉴权方式：token / oidc
+	Token            string `toml:"token,omitempty"`            // token 鉴权密钥
+	OidcClientId     string `toml:"oidcClientId,omitempty"`     // OIDC client id
+	OidcClientSecret string `toml:"oidcClientSecret,omitempty"` // OIDC client secret
+	OidcAudience     string `toml:"oidcAudience,omitempty"`     // OIDC audience
+	OidcTokenEndpoint string `toml:"oidcTokenEndpoint,omitempty"` // OIDC token endpoint
+	OidcScope        string `toml:"oidcScope,omitempty"`        // OIDC scope
 }
 
-// Proxy 对应 frpc.toml 中的 [[proxies]] 一项，描述一条内网穿透代理规则。
-// Proxy maps to one [[proxies]] entry in frpc.toml: one reverse-tunnel proxy rule.
+// TLS 对应 frpc.toml 中的 [tls] 表：客户端 TLS 连接服务端。
+// TLS maps to the [tls] table: client-side TLS to the server.
+type TLS struct {
+	Enable        bool   `toml:"enable,omitempty"`        // 是否启用 TLS（默认 false）
+	CertFile      string `toml:"certFile,omitempty"`      // 客户端证书
+	KeyFile       string `toml:"keyFile,omitempty"`       // 客户端私钥
+	TrustedCaFile string `toml:"trustedCaFile,omitempty"` // 受信任的 CA
+	ServerName    string `toml:"serverName,omitempty"`    // TLS 服务端名（SNI）
+}
+
+// Transport 对应 frpc.toml 中的 [transport] 表：底层传输参数。
+// Transport maps to the [transport] table: low-level transport params.
+type Transport struct {
+	Protocol              string `toml:"protocol,omitempty"`              // tcp / kcp / websocket
+	PoolCount             int    `toml:"poolCount,omitempty"`             // 连接池大小
+	HeartbeatInterval     int    `toml:"heartbeatInterval,omitempty"`     // 心跳间隔（秒）
+	HeartbeatTimeout      int    `toml:"heartbeatTimeout,omitempty"`      // 心跳超时（秒）
+	DialServerTimeout     int    `toml:"dialServerTimeout,omitempty"`     // 连接服务端超时（秒）
+	DialServerKeepAlive   int    `toml:"dialServerKeepAlive,omitempty"`   // 保活间隔（秒）
+	ConnectServerLocalIP  string `toml:"connectServerLocalIP,omitempty"`  // 本地出口 IP
+	ProxyURL              string `toml:"proxyURL,omitempty"`              // 连接服务端使用的代理
+}
+
+// Admin 对应 frpc.toml 中的 [admin] 表：frpc 自带的管理仪表盘（Web）。
+// Admin maps to the [admin] table: frpc's built-in web dashboard.
+type Admin struct {
+	Addr string `toml:"addr,omitempty"` // 监听地址，如 127.0.0.1
+	Port int    `toml:"port,omitempty"` // 监听端口
+	User string `toml:"user,omitempty"` // 仪表盘用户名
+	Pwd  string `toml:"pwd,omitempty"`  // 仪表盘密码
+}
+
+// HealthCheck 对应代理项里的 [healthCheck] 子表：存活检测。
+// HealthCheck maps to a proxy's [healthCheck] sub-table: liveness probing.
+type HealthCheck struct {
+	Type       string `toml:"type,omitempty"`       // tcp / http
+	Interval   int    `toml:"interval,omitempty"`   // 检测间隔（秒）
+	Timeout    int    `toml:"timeout,omitempty"`    // 超时（秒）
+	MaxFailed  int    `toml:"maxFailed,omitempty"`  // 连续失败多少次判定不健康
+	Path       string `toml:"path,omitempty"`       // http 类型：探测路径
+	URL        string `toml:"url,omitempty"`        // http 类型：完整探测 URL
+}
+
+// set 报告 healthCheck 是否已配置（任一字段非空即视为已启用）。
+// set reports whether healthCheck is configured (any non-empty field means enabled).
+func (h HealthCheck) set() bool {
+	return h.Type != "" || h.Interval != 0 || h.Timeout != 0 ||
+		h.MaxFailed != 0 || h.Path != "" || h.URL != ""
+}
+
+// toMap 把 healthCheck 输出为 TOML 子表所需的 map（仅非空字段）。
+// toMap renders healthCheck to a map for the TOML sub-table (non-empty fields only).
+func (h HealthCheck) toMap() map[string]interface{} {
+	m := map[string]interface{}{}
+	if h.Type != "" {
+		m["type"] = h.Type
+	}
+	if h.Interval != 0 {
+		m["interval"] = h.Interval
+	}
+	if h.Timeout != 0 {
+		m["timeout"] = h.Timeout
+	}
+	if h.MaxFailed != 0 {
+		m["maxFailed"] = h.MaxFailed
+	}
+	if h.Path != "" {
+		m["path"] = h.Path
+	}
+	if h.URL != "" {
+		m["url"] = h.URL
+	}
+	return m
+}
+
+// fromMap 从 TOML 子表 map 还原 healthCheck 字段。
+// fromMap restores healthCheck fields from a TOML sub-table map.
+func (h *HealthCheck) fromMap(m map[string]interface{}) {
+	if v, ok := m["type"].(string); ok {
+		h.Type = v
+	}
+	if v, ok := m["interval"].(int64); ok {
+		h.Interval = int(v)
+	}
+	if v, ok := m["timeout"].(int64); ok {
+		h.Timeout = int(v)
+	}
+	if v, ok := m["maxFailed"].(int64); ok {
+		h.MaxFailed = int(v)
+	}
+	if v, ok := m["path"].(string); ok {
+		h.Path = v
+	}
+	if v, ok := m["url"].(string); ok {
+		h.URL = v
+	}
+}
+
+// Proxy 对应 frpc.toml 中的 [[proxies]] 一项，覆盖 frp 全部常见代理类型。
+// 为精确控制输出（只写与当前类型相关的字段、把插件参数扁平化为 plugin_xxx），
+// 本结构实现 MarshalTOML / UnmarshalTOML，而非依赖朴素的 omitempty 反射。
+// Proxy maps to one [[proxies]] entry in frpc.toml, covering all common frp proxy types.
+// To precisely control output (only emit fields relevant to the current type, and flatten
+// plugin params into plugin_<key>), it implements MarshalTOML / UnmarshalTOML instead of
+// relying on naive omitempty reflection.
 type Proxy struct {
-	Name       string `toml:"name"`                // 代理名称，需唯一 / Proxy name, must be unique
-	Type       string `toml:"type"`                // 代理类型：tcp/udp/http/https/stcp/xtcp 等 / Proxy type: tcp/udp/http/https/stcp/xtcp, etc.
-	LocalIP    string `toml:"localIP,omitempty"`   // 本地服务 IP / Local service IP
-	LocalPort  int    `toml:"localPort,omitempty"`  // 本地服务端口 / Local service port
-	RemotePort int    `toml:"remotePort,omitempty"` // 服务端暴露端口 / Port exposed on the server side
-	Subdomain  string `toml:"subdomain,omitempty"`  // 子域名（http/https 类型可选） / Subdomain (optional for http/https)
+	Name       string `toml:"name"` // 代理名称，需唯一 / Proxy name, must be unique
+	Type       string `toml:"type"` // tcp/udp/http/https/stcp/xtcp/tcpmux/sudp
+
+	// 通用字段 / common
+	LocalIP       string   `toml:"localIP,omitempty"`
+	LocalPort     int      `toml:"localPort,omitempty"`
+	RemotePort    int      `toml:"remotePort,omitempty"`
+	CustomDomains []string `toml:"customDomains,omitempty"` // http/https/tcpmux
+	Subdomain     string   `toml:"subdomain,omitempty"`
+	Locations     string   `toml:"locations,omitempty"`     // http：逗号分隔的路径前缀
+	UseCompression bool     `toml:"useCompression,omitempty"`
+	UseEncryption  bool     `toml:"useEncryption,omitempty"`
+	BandWidthLimit string   `toml:"bandWidthLimit,omitempty"` // 如 "1MB"
+	ProxyProtocol  bool     `toml:"proxyProtocol,omitempty"`
+
+	// stcp / xtcp / sudp / tcpmux
+	Role       string   `toml:"role,omitempty"`       // server / visitor
+	SK         string   `toml:"sk,omitempty"`         // 访问密钥
+	ServerName string   `toml:"serverName,omitempty"` // visitor 端指向的 server 名称
+	AllowUsers []string `toml:"allowUsers,omitempty"` // 允许访问的用户（server 端）
+	Multiplexing string  `toml:"multiplexing,omitempty"` // tcpmux
+
+	// http 鉴权 / 改写
+	HTTPUser          string `toml:"httpUser,omitempty"`
+	HTTPPwd           string `toml:"httpPwd,omitempty"`
+	HostHeaderRewrite string `toml:"hostHeaderRewrite,omitempty"`
+
+	// 分组（负载均衡）
+	Group    string `toml:"group,omitempty"`
+	GroupKey string `toml:"groupKey,omitempty"`
+
+	// 插件：plugin 为插件名，PluginParams 扁平化为 plugin_<key>
+	// Plugin: plugin names the plugin; PluginParams flatten to plugin_<key>.
+	Plugin       string            `toml:"plugin,omitempty"`
+	PluginParams map[string]string `toml:"-"`
+
+	// 存活检测 / liveness
+	HealthCheck HealthCheck `toml:"healthCheck,omitempty"`
+}
+
+// MarshalTOML 输出当前代理为合法 TOML：仅写入非空的、与类型相关的字段，
+// 并把 PluginParams 扁平化为 plugin_<key>，healthCheck 作为子表写出。
+// MarshalTOML emits the proxy as valid TOML: only non-empty, type-relevant fields are
+// written, PluginParams flatten to plugin_<key>, and healthCheck is emitted as a sub-table.
+func (p Proxy) MarshalTOML() ([]byte, error) {
+	m := map[string]interface{}{
+		"name": p.Name,
+		"type": p.Type,
+	}
+	if p.LocalIP != "" {
+		m["localIP"] = p.LocalIP
+	}
+	if p.LocalPort != 0 {
+		m["localPort"] = p.LocalPort
+	}
+	if p.RemotePort != 0 {
+		m["remotePort"] = p.RemotePort
+	}
+	if len(p.CustomDomains) > 0 {
+		m["customDomains"] = p.CustomDomains
+	}
+	if p.Subdomain != "" {
+		m["subdomain"] = p.Subdomain
+	}
+	if p.Locations != "" {
+		m["locations"] = p.Locations
+	}
+	if p.UseCompression {
+		m["useCompression"] = true
+	}
+	if p.UseEncryption {
+		m["useEncryption"] = true
+	}
+	if p.BandWidthLimit != "" {
+		m["bandWidthLimit"] = p.BandWidthLimit
+	}
+	if p.ProxyProtocol {
+		m["proxyProtocol"] = true
+	}
+	if p.Role != "" {
+		m["role"] = p.Role
+	}
+	if p.SK != "" {
+		m["sk"] = p.SK
+	}
+	if p.ServerName != "" {
+		m["serverName"] = p.ServerName
+	}
+	if len(p.AllowUsers) > 0 {
+		m["allowUsers"] = p.AllowUsers
+	}
+	if p.Multiplexing != "" {
+		m["multiplexing"] = p.Multiplexing
+	}
+	if p.HTTPUser != "" {
+		m["httpUser"] = p.HTTPUser
+	}
+	if p.HTTPPwd != "" {
+		m["httpPwd"] = p.HTTPPwd
+	}
+	if p.HostHeaderRewrite != "" {
+		m["hostHeaderRewrite"] = p.HostHeaderRewrite
+	}
+	if p.Group != "" {
+		m["group"] = p.Group
+	}
+	if p.GroupKey != "" {
+		m["groupKey"] = p.GroupKey
+	}
+	if p.Plugin != "" {
+		m["plugin"] = p.Plugin
+		for k, v := range p.PluginParams {
+			m["plugin_"+k] = v
+		}
+	}
+	if p.HealthCheck.set() {
+		m["healthCheck"] = p.HealthCheck.toMap()
+	}
+	return toml.Marshal(m)
+}
+
+// UnmarshalTOML 从原始 TOML 还原代理：兼容 frpc 的全部字段，并把 plugin_<key>
+// 收集进 PluginParams。
+// UnmarshalTOML restores the proxy from raw TOML: it understands all frp fields and
+// collects plugin_<key> into PluginParams.
+func (p *Proxy) UnmarshalTOML(data []byte) error {
+	var m map[string]interface{}
+	if err := toml.Unmarshal(data, &m); err != nil {
+		return err
+	}
+	if v, ok := m["name"].(string); ok {
+		p.Name = v
+	}
+	if v, ok := m["type"].(string); ok {
+		p.Type = v
+	}
+	if v, ok := m["localIP"].(string); ok {
+		p.LocalIP = v
+	}
+	if v, ok := m["localPort"].(int64); ok {
+		p.LocalPort = int(v)
+	}
+	if v, ok := m["remotePort"].(int64); ok {
+		p.RemotePort = int(v)
+	}
+	if v, ok := m["customDomains"].([]interface{}); ok {
+		for _, x := range v {
+			if s, ok := x.(string); ok {
+				p.CustomDomains = append(p.CustomDomains, s)
+			}
+		}
+	}
+	if v, ok := m["subdomain"].(string); ok {
+		p.Subdomain = v
+	}
+	if v, ok := m["locations"].(string); ok {
+		p.Locations = v
+	}
+	if v, ok := m["useCompression"].(bool); ok {
+		p.UseCompression = v
+	}
+	if v, ok := m["useEncryption"].(bool); ok {
+		p.UseEncryption = v
+	}
+	if v, ok := m["bandWidthLimit"].(string); ok {
+		p.BandWidthLimit = v
+	}
+	if v, ok := m["proxyProtocol"].(bool); ok {
+		p.ProxyProtocol = v
+	}
+	if v, ok := m["role"].(string); ok {
+		p.Role = v
+	}
+	if v, ok := m["sk"].(string); ok {
+		p.SK = v
+	}
+	if v, ok := m["serverName"].(string); ok {
+		p.ServerName = v
+	}
+	if v, ok := m["allowUsers"].([]interface{}); ok {
+		for _, x := range v {
+			if s, ok := x.(string); ok {
+				p.AllowUsers = append(p.AllowUsers, s)
+			}
+		}
+	}
+	if v, ok := m["multiplexing"].(string); ok {
+		p.Multiplexing = v
+	}
+	if v, ok := m["httpUser"].(string); ok {
+		p.HTTPUser = v
+	}
+	if v, ok := m["httpPwd"].(string); ok {
+		p.HTTPPwd = v
+	}
+	if v, ok := m["hostHeaderRewrite"].(string); ok {
+		p.HostHeaderRewrite = v
+	}
+	if v, ok := m["group"].(string); ok {
+		p.Group = v
+	}
+	if v, ok := m["groupKey"].(string); ok {
+		p.GroupKey = v
+	}
+	if v, ok := m["plugin"].(string); ok {
+		p.Plugin = v
+	}
+	if hc, ok := m["healthCheck"].(map[string]interface{}); ok {
+		p.HealthCheck.fromMap(hc)
+	}
+	// 收集 plugin_<key> 参数（排除已经显式处理的字段）
+	// Collect plugin_<key> params (excluding fields already handled explicitly).
+	for k, v := range m {
+		if !strings.HasPrefix(k, "plugin_") {
+			continue
+		}
+		key := strings.TrimPrefix(k, "plugin_")
+		if key == "" {
+			continue
+		}
+		if p.PluginParams == nil {
+			p.PluginParams = map[string]string{}
+		}
+		if s, ok := v.(string); ok {
+			p.PluginParams[key] = s
+		} else {
+			p.PluginParams[key] = fmt.Sprint(v)
+		}
+	}
+	return nil
 }
 
 // Config 对应整个 frpc.toml 的结构。
 // Config maps to the entire frpc.toml structure.
 type Config struct {
-	ServerAddr string  `toml:"serverAddr"` // 服务端地址 / Server address
-	ServerPort int     `toml:"serverPort"` // 服务端端口 / Server port
-	Auth       Auth    `toml:"auth"`       // 鉴权配置 / Auth configuration
-	Proxies    []Proxy `toml:"proxies"`    // 代理规则列表 / List of proxy rules
+	ServerAddr        string          `toml:"serverAddr"` // 服务端地址 / Server address
+	ServerPort        int             `toml:"serverPort"` // 服务端端口 / Server port
+	Auth              Auth            `toml:"auth"`       // 鉴权配置 / Auth configuration
+	User              string          `toml:"user,omitempty"`
+	TLS               TLS             `toml:"tls,omitempty"`
+	Transport         Transport       `toml:"transport,omitempty"`
+	LoginFailExit     bool            `toml:"loginFailExit,omitempty"`
+	DNSServer         string          `toml:"dnsServer,omitempty"`
+	NatHoleStunServer string          `toml:"natHoleStunServer,omitempty"`
+	Admin             Admin           `toml:"admin,omitempty"`
+	Start             string          `toml:"start,omitempty"` // 仅启动指定代理（逗号分隔名称）/ start only these proxies (comma-separated)
+	Metadatas         map[string]string `toml:"metadatas,omitempty"`
+	Proxies           []Proxy         `toml:"proxies"`
 }
 
 // DefaultConfig 返回一份合理的默认配置，便于首次启动直接生成可用 frpc.toml。

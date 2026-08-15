@@ -48,10 +48,11 @@ func handleIO(r ioResult) {
 		}
 		appState.cfg = cfg
 		appState.serverPortBuf = portDisplay(cfg.ServerPort)
+		loadConfigBuffers()
 		appState.selected = -1
 		appState.edit.idx = -1
 		appState.loaded = true
-		appState.cfgName = filepath.Base(r.path)
+		appState.cfgName = activeProfile
 		pushAppLog(Tf("log_imported", r.path))
 	case "export":
 		p := r.path

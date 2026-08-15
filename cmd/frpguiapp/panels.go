@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Mirai. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-// panels.go：Shirei 即时模式的根视图与各功能面板（控制区/服务器/代理列表/代理详情/日志）。
+// panels.go：Shirei 即时模式的根视图与各功能面板（标签栏/控制区/服务端/代理/工具/日志）。
 // panels.go: the Shirei immediate-mode root view and feature panels
-// (control/server/proxy-list/proxy-editor/log).
+// (tab bar / control / server / proxy / tools / log).
 package main
 
 import (
@@ -14,18 +14,23 @@ import (
 	. "go.hasen.dev/shirei/widgets"
 )
 
-// ===== 左栏可拖拽 / 折叠状态 =====
-// Left-sidebar resize / collapse state.
+// proxyTypes 覆盖 frp 全部常见代理类型（选项行就地选择用）。
+// proxyTypes covers all common frp proxy types (used by the inline option row).
+var proxyTypes = []string{"tcp", "udp", "http", "https", "stcp", "xtcp", "tcpmux", "sudp"}
+
+// ===== 左栏（旧版）保留变量：现已改用顶部标签页，以下仅作兼容，不再参与布局 =====
+// Left-sidebar (legacy) vars: the UI now uses top tabs, so these are kept only for
+// prefs compatibility and no longer drive layout.
 var (
-	sideBarWidth      float32 = 400 // 当前左栏宽度（像素） / current sidebar width in px
-	sideBarCollapsed  bool    = false // 是否折叠 / collapsed?
-	sideBarDragging   bool    = false // 拖拽手柄是否处于拖动中 / is the drag handle being dragged?
-	sideBarDragOffset float32 = 0     // 拖动开始时「鼠标X − 左栏宽」的偏移，避免抓取瞬间跳变 / grab offset so the width doesn't jump on grab
+	sideBarWidth      float32 = 400
+	sideBarCollapsed  bool    = false
+	sideBarDragging   bool    = false
+	sideBarDragOffset float32 = 0
 )
 
 const (
-	sideBarMinWidth float32 = 300 // 最小宽度，避免挤垮右栏 / min width so the right column keeps room
-	sideBarMaxWidth float32 = 720 // 最大宽度 / max width
+	sideBarMinWidth float32 = 300
+	sideBarMaxWidth float32 = 720
 )
 
 // RootView 是 Shirei 即时模式的根视图，每帧重绘。
@@ -35,11 +40,8 @@ func RootView() {
 		runSelfCheck()
 		appState.selfCheck = true
 	}
-	// 处理待弹出的文件选择器：在主线程打开自绘文件选择弹窗（替代 sqweek/dialog，无 cgo
-	// 依赖），弹窗自身在 ioPickerPopup 中每帧渲染，确认/取消再回调 handleIO。
-	// Handle any pending file picker: open the self-drawn picker on the main thread (replacing
-	// sqweek/dialog, no cgo dependency); the popup renders each frame in ioPickerPopup and
-	// confirm/cancel calls back into handleIO.
+	// 处理待弹出的文件选择器（自绘 IMGUI 弹窗，无 cgo 依赖）。
+	// Handle any pending file picker (a self-drawn IMGUI popup, no cgo dependency).
 	if pendingIO != "" {
 		k := pendingIO
 		pendingIO = ""
@@ -53,135 +55,118 @@ func RootView() {
 	default:
 	}
 
-	// 根容器统一指定 UI 字体，确保中文在所有控件（标签/按钮/输入框）中完整显示。
-	// Pin the UI font on the root container so CJK renders fully across all widgets
-	// (labels/buttons/inputs).
-	rootAttrs := []AttrsFn{Viewport, BackgroundVec(Th.RootBg)}
+	// 按当前标签页计算表单可用宽度（代理页左侧有列表，其余页更宽）。
+	// 表单占满页面宽度：仅扣除内容容器内边距（左右各 10px）与代理页左侧 300px 列表，
+	// 不再设上限、不再居中留边、不再额外留边距。
+	// The form fills the full page width: only the content container padding (10px each
+	// side) and, on the proxy tab, the 300px left list are subtracted — no cap, no
+	// centering, no extra side margin.
+	w := GetHost().WindowSize[0]
+	avail := w - 20
+	if appState.activeTab == "proxy" {
+		avail = w - 300 - 20
+	}
+	if avail < 360 {
+		avail = 360
+	}
+	formWidth = avail
+
+	// 根容器统一指定 UI 字体，确保中文在所有控件中完整显示。
+	// Pin the UI font on the root container so CJK renders fully across all widgets.
+	rootAttrs := []AttrsFn{Viewport, fillBg(Th.RootBg)}
 	rootAttrs = append(rootAttrs, uiFontAttrs()...)
 
 	Container(Attrs(rootAttrs...), func() {
 		MenuBar()
-		// 主体左右分栏：左=固定宽度控制区（代理列表动态占高、代理详情钉底），右=自适应高度运行日志
-		// Main body splits left/right: left = fixed-width control area (proxy list grows,
-		// proxy editor pinned to bottom); right = auto-height run log.
-		Container(Attrs(Row, Grow(1), Expand, Clip), func() {
-			if sideBarCollapsed {
-			// 折叠态：仅一条窄条 + 展开按钮（▶）。窄条用 Row + CrossMid：
-			// Row 的 cross 轴是竖直方向，CrossMid 才能把按钮在整条高度内垂直居中
-			// （若用默认 Column，CrossMid 只管水平居中，按钮会贴顶）。
-			// Collapsed: a thin strip with an expand button (▶). The strip is a Row +
-			// CrossMid: a Row's cross axis is vertical, so CrossMid centers the button
-			// vertically across the full strip height (a default Column would only center
-			// horizontally and pin the button to the top).
-			Container(Attrs(Row, FixWidth(22), Expand, BackgroundVec(Th.StripBg), Pad(2), CrossMid), func() {
-					smallToggleButton("▶", func() { // 展开 / expand
-						sideBarCollapsed = false
-						RequestNextFrame()
-						persistPrefs()
-					})
-				})
-			} else {
-				// 展开态：左栏（宽度可变）+ 右侧拖拽手柄（含折叠按钮）。
-				// Expanded: the resizable left column + a drag handle (with the collapse button).
-				Container(Attrs(FixWidth(sideBarWidth), NoAnimate, Expand, Clip, Pad(10), Gap(10)), func() {
-					ControlPanel()
-					ServerPanel()
-					ProxyListPanel()   // Grow(1)：动态高度 / dynamic height
-					ProxyEditorPanel() // FixHeight：固定在底部 / pinned to the bottom
-				})
-			// 拖拽手柄 + 折叠按钮：左侧 6px 细线为拖拽热区（占满高度），
-			// 右侧贴一个垂直居中的窄小方块折叠按钮（◀，小字号三角）。手柄区自身 CrossMid，
-			// 直接把按钮容器在整条高度内居中，不依赖按钮容器的拉伸。
-			// Drag handle + collapse button: the left 6px line is the drag hotspot
-			// (full height); to its right sits a vertically-centered narrow square collapse
-			// button (◀, small-font triangle). The handle zone itself uses CrossMid so it
-			// centers the button container directly, without relying on it being stretched.
-			Container(Attrs(Row, FixWidth(22), Expand, CrossMid), func() {
-				// 拖拽热区（左侧细线，占满高度；宽度 4px）。
-				// Drag hotspot: the left thin line, full height; 4px wide.
-				Container(Attrs(FixWidth(4), Expand, BackgroundVec(Th.DragLineBg)), func() {
-					hovered := IsHovered()
-					if hovered {
-						ModAttrs(BackgroundVec(Th.DragLineHover)) // 悬停高亮（强调色） / hover tint (accent)
-					}
-						if hovered && IsClicked() {
-							// 记录抓取偏移，避免按下瞬间宽度跳到鼠标位置。
-							// Record the grab offset so the width doesn't snap to the cursor on press.
-							sideBarDragging = true
-							sideBarDragOffset = GetInputState().MousePoint[0] - sideBarWidth
-						}
-						if sideBarDragging {
-							// 用鼠标绝对 X 直接定位左栏右缘：向左拖→变窄，向右拖→变宽，
-							// 不依赖逐帧位移累加，方向/符号/丢帧都不会出错。
-							// Position the sidebar's right edge from the cursor's absolute X: drag
-							// left → narrower, drag right → wider. No per-frame delta accumulation,
-							// so direction/sign/dropped-frame bugs can't desync the width.
-							sideBarWidth = GetInputState().MousePoint[0] - sideBarDragOffset
-							if sideBarWidth < sideBarMinWidth {
-								sideBarWidth = sideBarMinWidth
-							} else if sideBarWidth > sideBarMaxWidth {
-								sideBarWidth = sideBarMaxWidth
-							}
-							RequestNextFrame()
-							// 松开检测用全局鼠标动作（拖拽中可能已离开手柄，不能依赖 IsHovered）。
-							// Release is detected from the global mouse action (the cursor may have
-							// left the handle mid-drag, so IsHovered can't be relied on).
-							if GetFrameInput().Mouse == MouseRelease {
-								sideBarDragging = false
-								persistPrefs()
-							}
-						}
-					})
-					// 折叠按钮容器：由手柄区 CrossMid 在整条高度内垂直居中；
-					// 窄小方块（◀，小字号三角），贴手柄线右侧。
-					// Collapse button container: centered vertically across the full height by
-					// the handle zone's CrossMid; a narrow square (◀, small-font triangle)
-					// sits just to the right of the drag line.
-					Container(Attrs(Grow(1), CrossMid), func() {
-						smallToggleButton("◀", func() { // 折叠 / collapse
-							sideBarCollapsed = true
-							RequestNextFrame()
-							persistPrefs()
-						})
-					})
-				})
-			}
-			// 右栏：运行日志，自适应高度
-			// Right column: run log, fills remaining height
+		// 控制条（状态/启停/已加载档案/导入导出）放在标签页上方（用户要求）。
+		// The control strip (status/start-stop/loaded profile/import-export) sits above
+		// the tab strip (per user request).
+		ControlPanel()
+		// 控制条与标签页之间留白，避免两者视觉粘连。
+		// A small gap between the control strip and the tab strip.
+		Container(Attrs(FixHeight(6), fillBg(Th.RootBg)), func() {})
+		TabBar()
+		// 内容区：标签页主体占满页面、左对齐、不居中留边。
+		// Content area: the tab body fills the page, left-aligned, no centering margin.
+		Container(Attrs(Grow(1), Expand, Clip), func() {
 			Container(Attrs(Grow(1), Expand, Clip, Pad(10), Gap(10)), func() {
-				LogPanel()
+				switch appState.activeTab {
+				case "server":
+					ServerPanel()
+				case "proxy":
+					ProxyTab()
+				case "tools":
+					ToolsPanel()
+				default:
+					LogPanel()
+				}
 			})
 		})
 	})
 
-	// 注册「关于」弹窗（若已打开）。Popup 在 PopupsHost 独立渲染遍绘制，不受根容器裁切影响。
-	// Register the About dialog (if open). Popup is drawn in a separate PopupsHost pass, so it
-	// is unaffected by the root container's clipping.
+	// 注册「关于」「字体」「文件选择」弹窗（若已打开）。
+	// Register the About / font-picker / file-picker popups (if open).
 	aboutPopup()
 	fontPickerPopup()
 	ioPickerPopup()
 }
 
-// ControlPanel 控制区：启动/停止 + 配置状态 + 导入/导出配置。
-// ControlPanel: start/stop controls + config status + import/export config.
+// TabBar 顶部标签页：服务端 / 代理 / 工具 / 日志。
+// TabBar is the top tab strip: Server / Proxy / Tools / Log.
+func TabBar() {
+	tabs := []struct {
+		id  string
+		key string
+	}{
+		{"server", "tab_server"},
+		{"proxy", "tab_proxy"},
+		{"tools", "tab_tools"},
+		{"log", "tab_log"},
+	}
+	// 标签页底色用视口底色（RootBg），与下方内容区同一片背景，而非菜单栏底色；
+	// 非激活标签用面板色（PanelBg）与内容卡片同色，激活标签用强调色——视觉上「标签页属于内容区」。
+	// The tab strip uses the viewport background (RootBg), the same surface as the content
+	// area below, NOT the menu bar color; inactive tabs use the panel surface (PanelBg) like
+	// the content cards, the active tab uses the accent — so the tabs read as belonging to the
+	// content region.
+	Container(Attrs(Row, Expand, CrossMid, Gap(4), Pad2(6, 10), fillBg(Th.RootBg)), func() {
+		for _, t := range tabs {
+			id, key := t.id, t.key
+			active := appState.activeTab == id
+			Container(Attrs(Row, CrossMid, Pad2(6, 16), Corners(4), NoClip,
+				fillBg(Th.PanelBg), BorderWidth(1), BorderColorVec(Th.PanelBorder)), func() {
+				if active {
+					ModAttrs(fillBg(Th.Accent), BorderColorVec(Th.Accent))
+				} else if IsHovered() {
+					ModAttrs(fillBg(Th.HoverBg))
+				}
+				st := ProcessButtonEvents(false)
+				Label(T(key), TextColorVec(Th.ButtonText))
+				if st.Clicked {
+					appState.activeTab = id
+					RequestNextFrame()
+				}
+			})
+		}
+	})
+}
+
+// ControlPanel 控制区：启动/停止 + 当前档案 + 导入/导出配置。
+// ControlPanel: start/stop controls + current profile + import/export config.
 func ControlPanel() {
-	Container(Attrs(Gap(8), BackgroundVec(Th.PanelBg), Pad(10), Corners(8), Expand), func() {
-		// 第一行：运行状态（标题黑 + 内容原色，运行中变绿）靠左，启停按钮靠右。
-		// Row 1: run status (black title + current-color content, green when running) on the left,
-		// start/stop button on the right.
+	Container(Attrs(Gap(8), fillBg(Th.PanelBg), Pad(10), Corners(8), Expand), func() {
+		// 第一行：运行状态与启停按钮。
+		// Row 1: run status and start/stop button.
 		Container(Attrs(Row, Expand, CrossMid, Gap(10)), func() {
-			// 标题「状态：」与内容各为一个控件，黑 + 原色；运行中时内容转绿。
-			// Title "状态：" and content are separate controls (black + current color);
-			// content turns green while frpc is running.
 			Container(Attrs(Row, CrossMid, Gap(0)), func() {
 				Label(T("status_prefix"), TextColorVec(Th.TextPrimary))
 				statusTxt := frpc.Status()
-				statusCol := Th.StatusIdle // 原色（深灰，HSL）
+				statusCol := Th.StatusIdle
 				switch {
 				case frpc.IsRunning():
-					statusCol = Th.StatusRunning // 运行中的绿色
+					statusCol = Th.StatusRunning
 				case frpc.StatusCode() == "start-failed" || frpc.StatusCode() == "conn-failed":
-					statusCol = Th.StatusError // 错误态红色（启动失败 / 连接失败）
+					statusCol = Th.StatusError
 				}
 				Label(statusTxt, TextColorVec(statusCol))
 			})
@@ -197,13 +182,12 @@ func ControlPanel() {
 				}
 			}
 		})
-		// 第二行：已加载配置（标题黑 + 文件名原色）靠左，导入/导出按钮靠右。
-		// Row 2: loaded config (black title + current-color file name) on the left,
-		// import/export buttons on the right.
+		// 第二行：当前档案名 + 导入/导出。
+		// Row 2: current profile name + import/export.
 		Container(Attrs(Row, Expand, CrossMid, Gap(8)), func() {
 			Container(Attrs(Row, CrossMid, Gap(0)), func() {
-				Label(T("status_loaded_title"), TextColorVec(Th.TextPrimary)) // 标题「已加载：」
-				Label(appState.cfgName, TextColorVec(Th.TextMuted))              // 原色内容（文件名）
+				Label(T("status_loaded_title"), TextColorVec(Th.TextPrimary))
+				Label(appState.cfgName, TextColorVec(Th.TextMuted))
 			})
 			Filler(1)
 			if btn(T("menu_import")) {
@@ -216,38 +200,84 @@ func ControlPanel() {
 	})
 }
 
-// ServerPanel 服务器配置表单。
-// ServerPanel: server configuration form.
+// ServerPanel 服务端（common）配置表单：覆盖 frp 全部常见服务端参数。
+// ServerPanel: the server (common) config form — covers all common frp server params.
 func ServerPanel() {
 	c := &appState.cfg
-	Container(Attrs(Gap(8), BackgroundVec(Th.PanelBg), Pad(10), Corners(8), Expand), func() {
-		// 标题行：左侧「服务器配置」，右侧「保存配置」按钮（与代理列表/详情的标题按钮对齐）
-		// Title row: "Server" on the left, the "Save Config" button on the right
-		// (aligned with the proxy list/details title buttons).
+	// 把整数字段缓冲写回模型（空白=0，omitempty 会省略）。
+	// Write integer buffers back to the model (blank=0, omitted by omitempty).
+	c.Transport.PoolCount = parsePort(appState.serverBuf.poolCount)
+	c.Transport.HeartbeatInterval = parsePort(appState.serverBuf.heartbeatInterval)
+	c.Transport.HeartbeatTimeout = parsePort(appState.serverBuf.heartbeatTimeout)
+	c.Transport.DialServerTimeout = parsePort(appState.serverBuf.dialServerTimeout)
+	c.Transport.DialServerKeepAlive = parsePort(appState.serverBuf.dialServerKeepAlive)
+	c.Admin.Port = parsePort(appState.serverBuf.adminPort)
+
+	Container(Attrs(FixWidth(formWidth), Grow(1), Gap(8), fillBg(Th.PanelBg), Pad(10), Corners(8)), func() {
 		Container(Attrs(Row, CrossMid, Gap(8), Expand), func() {
-			Label(T("server_title"), FontWeight(WeightBold))
+			Label(T("srv_title"), FontWeight(WeightBold))
 			Filler(1)
 			if btn(T("save_config")) {
 				saveNow()
 			}
 		})
-		field(T("server_addr"), &c.ServerAddr)
-		// 整型端口经字符串缓冲桥接：每帧把输入写回（空白视为未设置）
-		// The integer port is bridged via a string buffer: write input back each frame
-		// (blank = unset).
-		c.ServerPort = parsePort(appState.serverPortBuf)
-		field(T("server_port"), &appState.serverPortBuf)
-		field(T("token"), &c.Auth.Token)
+		Container(Attrs(Viewport, Grow(1), Gap(6)), func() {
+			ScrollOnInput()
+			ScrollBars()
+			field(T("srv_addr"), &c.ServerAddr)
+			c.ServerPort = parsePort(appState.serverPortBuf)
+			field(T("srv_port"), &appState.serverPortBuf)
+			optionRow(T("srv_auth_method"), []string{"token", "oidc"}, &c.Auth.Method)
+			field(T("srv_token"), &c.Auth.Token)
+			if c.Auth.Method == "oidc" {
+				field(T("srv_oidc_id"), &c.Auth.OidcClientId)
+				field(T("srv_oidc_secret"), &c.Auth.OidcClientSecret)
+				field(T("srv_oidc_audience"), &c.Auth.OidcAudience)
+				field(T("srv_oidc_endpoint"), &c.Auth.OidcTokenEndpoint)
+				field(T("srv_oidc_scope"), &c.Auth.OidcScope)
+			}
+			field(T("srv_user"), &c.User)
+			checkBox(T("srv_tls"), &c.TLS.Enable)
+			if c.TLS.Enable {
+				field(T("srv_tls_cert"), &c.TLS.CertFile)
+				field(T("srv_tls_key"), &c.TLS.KeyFile)
+				field(T("srv_tls_ca"), &c.TLS.TrustedCaFile)
+				field(T("srv_tls_servername"), &c.TLS.ServerName)
+			}
+			optionRow(T("srv_transport_protocol"), []string{"tcp", "kcp", "websocket"}, &c.Transport.Protocol)
+			field(T("srv_pool_count"), &appState.serverBuf.poolCount)
+			field(T("srv_heartbeat_interval"), &appState.serverBuf.heartbeatInterval)
+			field(T("srv_heartbeat_timeout"), &appState.serverBuf.heartbeatTimeout)
+			field(T("srv_dial_timeout"), &appState.serverBuf.dialServerTimeout)
+			field(T("srv_dial_keepalive"), &appState.serverBuf.dialServerKeepAlive)
+			field(T("srv_connect_local_ip"), &c.Transport.ConnectServerLocalIP)
+			field(T("srv_proxy_url"), &c.Transport.ProxyURL)
+			checkBox(T("srv_login_fail_exit"), &c.LoginFailExit)
+			field(T("srv_dns"), &c.DNSServer)
+			field(T("srv_nat_hole"), &c.NatHoleStunServer)
+			field(T("srv_admin_addr"), &c.Admin.Addr)
+			field(T("srv_admin_port"), &appState.serverBuf.adminPort)
+			field(T("srv_admin_user"), &c.Admin.User)
+			field(T("srv_admin_pwd"), &c.Admin.Pwd)
+			field(T("srv_start"), &c.Start)
+		})
 	})
 }
 
-// ProxyListPanel 代理列表（动态高度、可滚动）：点击选中，按钮新增。
-// 高度随左栏剩余空间伸缩（Grow），代理过多时内部滚动，不再固定 170px。
-// ProxyListPanel: proxy list (dynamic height, scrollable); click to select, button to add.
-// Height grows with the remaining left-column space (Grow); scrolls internally when there
-// are many proxies, instead of a fixed 170px.
+// ProxyTab 代理页：左侧列表 + 右侧详情编辑（两栏），各自独立滚动。
+// ProxyTab: the proxy page — a list on the left and the detail editor on the right, each
+// scrolling independently.
+func ProxyTab() {
+	Container(Attrs(Row, Grow(1), Expand, Gap(10)), func() {
+		ProxyListPanel()
+		ProxyEditorPanel()
+	})
+}
+
+// ProxyListPanel 代理列表（固定宽，可滚动，点击选中，按钮新增）。
+// ProxyListPanel: proxy list (fixed width, scrollable; click to select, button to add).
 func ProxyListPanel() {
-	Container(Attrs(Gap(8), BackgroundVec(Th.PanelBg), Pad(10), Corners(8), Grow(1), Expand), func() {
+	Container(Attrs(FixWidth(300), Grow(1), Expand, Gap(8), fillBg(Th.PanelBg), Pad(10), Corners(8)), func() {
 		Container(Attrs(Row, CrossMid, Gap(8), Expand), func() {
 			Label(T("proxy_list_title"), FontWeight(WeightBold))
 			Filler(1)
@@ -255,53 +285,40 @@ func ProxyListPanel() {
 				addProxy()
 			}
 		})
-		// 列表滚动区：Viewport 自带 Extrinsic 尺寸，内部 ScrollOnInput 接收滚轮
-		// List scroll area: Viewport provides an extrinsic size; ScrollOnInput handles wheel scrolling.
-		Container(Attrs(Viewport), func() {
+		Container(Attrs(Viewport, Grow(1)), func() {
 			ScrollOnInput()
 			ScrollBars()
 			for i := range appState.cfg.Proxies {
 				p := &appState.cfg.Proxies[i]
-				// 选中态：背景不变，用「外层描边色 + 内层 1px 内缩原背景」实现向内边框线。
-				// 关键：1px 内缩必须加在【外层 Padding】上，内层盒子才会真的缩小、露出外层深灰描边；
-				// 若加在内层 Padding 上，内层背景会铺满整盒、把描边盖掉（上次就是这 bug）。
-				// 文字位于最内层之上，绝不会被描边或悬停色遮挡。
-				// Selected: background unchanged — an inward border via an outer border-colored
-				// layer with a 1px-inset inner layer. The 1px inset MUST be on the OUTER Padding
-				// so the inner box actually shrinks and reveals the gray ring; an inner Padding
-				// would let the inner background cover the whole box and hide the border (the prior bug).
-			inset := float32(0)
-			if appState.selected == i {
-				inset = 1
-			}
+				inset := float32(0)
+				if appState.selected == i {
+					inset = 1
+				}
 				ContainerWithKey(i, Attrs(Row, CrossMid, Expand, FixHeight(40), Gap(8),
-					Pad2(inset, inset)), func() { // 选中时外层内缩 1px，露出细描边 / selected: outer inset 1px reveals thin border
+					Pad2(inset, inset)), func() {
 					if IsClicked() {
 						appState.selected = i
 					}
-				if appState.selected == i {
-					ModAttrs(BackgroundVec(Th.RowSelectedBorder)) // 选中：外层显示描边色 / selected: outer shows border color
-				}
-				Container(Attrs(Row, CrossMid, Expand, Grow(1), Gap(8), Pad2(0, 8),
-					BackgroundVec(rowBg(i, p))), func() { // 内层保留斑马背景 + 左右 8px 内边距；Expand 纵向撑满、Grow 横向铺满
-					if IsHovered() {
-						ModAttrs(BackgroundVec(Th.RowHoverBg)) // 统一悬浮色 / unified hover color
+					if appState.selected == i {
+						ModAttrs(fillBg(Th.RowSelectedBorder))
 					}
-					Label(p.Name)
-					Filler(1)
-					Label(p.Type, TextColorVec(Th.TextMuted))
-				})
+					Container(Attrs(Row, CrossMid, Expand, Grow(1), Gap(8), Pad2(0, 8),
+						fillBg(rowBg(i, p))), func() {
+						if IsHovered() {
+							ModAttrs(fillBg(Th.RowHoverBg))
+						}
+						Label(p.Name)
+						Filler(1)
+						Label(p.Type, TextColorVec(Th.TextMuted))
+					})
 				})
 			}
 		})
 	})
 }
 
-// rowBg 斑马纹：返回该行的 HSL 四元组（来自主题的 RowBgA/B）。背景不因选中而改变，
-// 选中态改用向内边框线标识（见上层 ModAttrs(Th.RowSelectedBorder)）。
+// rowBg 斑马纹：返回该行的 HSL 四元组（来自主题的 RowBgA/B）。
 // rowBg: zebra striping — returns the row's HSL quadruplet from the theme's RowBgA/B.
-// Background does not change on selection; the selected state is instead marked by an inward
-// border line (see the upper ModAttrs(Th.RowSelectedBorder)).
 func rowBg(i int, p *Proxy) [4]float32 {
 	if i%2 == 1 {
 		return Th.RowBgB
@@ -309,20 +326,15 @@ func rowBg(i int, p *Proxy) [4]float32 {
 	return Th.RowBgA
 }
 
-// ProxyEditorPanel 选中代理的详情编辑表单（固定高度、内容可滚动）。
-// ProxyEditorPanel: edit form for the selected proxy's details (fixed height, scrollable).
+// ProxyEditorPanel 选中代理的详情编辑表单（包含 frp 全部类型相关字段）。
+// ProxyEditorPanel: edit form for the selected proxy (covers all type-relevant frp fields).
 func ProxyEditorPanel() {
-	// 用索引解析出当前选中的代理指针（索引无效或越界则视为未选）。
-	// Resolve the selected proxy by index (invalid/out-of-range index means none selected).
 	sel := appState.selected
 	var p *Proxy
 	if sel >= 0 && sel < len(appState.cfg.Proxies) {
 		p = &appState.cfg.Proxies[sel]
 	}
-	Container(Attrs(Gap(8), BackgroundVec(Th.PanelBg), Pad(10), Corners(8), FixHeight(300), Expand), func() {
-		// 标题行：左侧「代理详情」，右侧「删除代理」按钮（与代理列表的「新增」按钮对齐）
-		// Title row: "Proxy Details" on the left, the "Delete Proxy" button on the right
-		// (aligned with the proxy list's "Add" button).
+	Container(Attrs(FixWidth(formWidth), Grow(1), Expand, Gap(8), fillBg(Th.PanelBg), Pad(10), Corners(8)), func() {
 		Container(Attrs(Row, CrossMid, Gap(8), Expand), func() {
 			Label(T("proxy_editor_title"), FontWeight(WeightBold))
 			Filler(1)
@@ -336,45 +348,224 @@ func ProxyEditorPanel() {
 			Label(T("select_proxy_hint"))
 			return
 		}
-		// 切换选中代理时同步端口字符串缓冲（用索引判断切换，避免指针比较）
-		// When the selected proxy changes, sync the port string buffers (detect change by
-		// index, not by pointer).
+		// 切换选中代理时同步所有字符串缓冲。
+		// Sync all string buffers when the selected proxy changes.
 		if appState.edit.idx != sel {
 			appState.edit.idx = sel
 			appState.edit.localPort = portDisplay(p.LocalPort)
 			appState.edit.remotePort = portDisplay(p.RemotePort)
+			appState.edit.customDomainsBuf = joinList(p.CustomDomains)
+			appState.edit.allowUsersBuf = joinList(p.AllowUsers)
+			appState.edit.pluginParamsBuf = joinPluginParams(p.PluginParams)
+			appState.edit.hcInterval = portDisplay(p.HealthCheck.Interval)
+			appState.edit.hcTimeout = portDisplay(p.HealthCheck.Timeout)
+			appState.edit.hcMaxFailed = portDisplay(p.HealthCheck.MaxFailed)
 		}
-		// 把端口字符串写回整型字段（空白视为未设置，非破坏性）
-		// Write the port strings back to the integer fields (blank = unset, non-destructive).
+		// 把缓冲写回模型。
+		// Write buffers back to the model.
 		p.LocalPort = parsePort(appState.edit.localPort)
 		p.RemotePort = parsePort(appState.edit.remotePort)
-		Container(Attrs(Viewport, Gap(8)), func() {
+		p.CustomDomains = splitList(appState.edit.customDomainsBuf)
+		p.AllowUsers = splitList(appState.edit.allowUsersBuf)
+		p.PluginParams = splitPluginParams(appState.edit.pluginParamsBuf)
+		p.HealthCheck.Interval = parsePort(appState.edit.hcInterval)
+		p.HealthCheck.Timeout = parsePort(appState.edit.hcTimeout)
+		p.HealthCheck.MaxFailed = parsePort(appState.edit.hcMaxFailed)
+
+		Container(Attrs(Viewport, Grow(1), Gap(6)), func() {
 			ScrollOnInput()
 			ScrollBars()
 			field(T("f_name"), &p.Name)
-			field(T("f_type"), &p.Type)
+			optionRow(T("f_type"), proxyTypes, &p.Type)
+			// 通用字段 / common
 			field(T("f_local_ip"), &p.LocalIP)
 			field(T("f_local_port"), &appState.edit.localPort)
 			field(T("f_remote_port"), &appState.edit.remotePort)
-			field(T("f_subdomain"), &p.Subdomain)
+			// http/https/tcpmux
+			if p.Type == "http" || p.Type == "https" || p.Type == "tcpmux" {
+				field(T("f_custom_domains"), &appState.edit.customDomainsBuf)
+				field(T("f_subdomain"), &p.Subdomain)
+			}
+			if p.Type == "http" {
+				field(T("f_locations"), &p.Locations)
+				field(T("f_http_user"), &p.HTTPUser)
+				field(T("f_http_pwd"), &p.HTTPPwd)
+				field(T("f_host_header_rewrite"), &p.HostHeaderRewrite)
+			}
+			// stcp/xtcp/sudp
+			if p.Type == "stcp" || p.Type == "xtcp" || p.Type == "sudp" {
+				optionRow(T("f_role"), []string{"server", "visitor"}, &p.Role)
+				field(T("f_sk"), &p.SK)
+				if p.Role == "visitor" {
+					field(T("f_server_name"), &p.ServerName)
+				}
+				field(T("f_allow_users"), &appState.edit.allowUsersBuf)
+			}
+			if p.Type == "tcpmux" {
+				field(T("f_multiplexing"), &p.Multiplexing)
+			}
+			// 通用开关 / common toggles
+			checkBox(T("f_use_compression"), &p.UseCompression)
+			checkBox(T("f_use_encryption"), &p.UseEncryption)
+			checkBox(T("f_proxy_protocol"), &p.ProxyProtocol)
+			field(T("f_bandwidth"), &p.BandWidthLimit)
+			field(T("f_group"), &p.Group)
+			field(T("f_group_key"), &p.GroupKey)
+			// 插件 / plugin
+			field(T("f_plugin"), &p.Plugin)
+			if p.Plugin != "" {
+				field(T("f_plugin_params"), &appState.edit.pluginParamsBuf)
+			}
+			// 存活检测 / healthCheck
+			Label(T("f_healthcheck"), FontWeight(WeightBold))
+			optionRow(T("f_hc_type"), []string{"tcp", "http"}, &p.HealthCheck.Type)
+			field(T("f_hc_interval"), &appState.edit.hcInterval)
+			field(T("f_hc_timeout"), &appState.edit.hcTimeout)
+			field(T("f_hc_max_failed"), &appState.edit.hcMaxFailed)
+			if p.HealthCheck.Type == "http" {
+				field(T("f_hc_path"), &p.HealthCheck.Path)
+				field(T("f_hc_url"), &p.HealthCheck.URL)
+			}
 		})
 	})
 }
 
-// LogPanel 运行日志区：只读逐行显示（不可编辑），自适应高度、可滚动、背景铺满。
-// 点击某行选中整行、Shift+点击扩展选区；Ctrl+C（鼠标位于日志区内时）或「复制」按钮
-// 把选中行（无选中则全部）写入系统剪贴板。
-// LogPanel: runtime log area — read-only per-line display (not editable), auto-height,
-// scrollable, with a full background. Click a line to select it, Shift+click to extend
-// the selection; Ctrl+C (while hovering the log area) or the Copy button writes the
-// selected lines (or all, if none selected) to the system clipboard.
+// ToolsPanel 工具页：多配置档案 + 连通性/延迟测试 + 开机自启。
+// ToolsPanel: the tools page — multi-profile management + connectivity/latency tests +
+// autostart.
+// profileActionRow 一行「标签 + 输入框 + 操作按钮」：用于工具页的「新建/重命名档案」。
+// 输入框宽度从面板可用宽扣掉标签列、按钮估算宽与间距后钉死，避免在卡片内与按钮同排时
+// 沿用 field 的全局 formWidth 计算（未计入卡片内边距与按钮），导致输入框过宽、按钮被挤出。
+// profileActionRow lays out one "label + input + action button" row, used by the Tools
+// page for new/rename profile. The input width is pinned from the available panel width
+// minus the label column, an estimated button width and gaps, so it doesn't overflow
+// (field's global formWidth math ignores the card padding and the button).
+func profileActionRow(labelKey, btnKey string, buf *string, onClick func()) {
+	Container(Attrs(Row, CrossMid, Gap(6), MinHeight(30), Expand), func() {
+		Container(Attrs(FixWidth(formLabelW), NoClip), func() {
+			Label(T(labelKey))
+		})
+		// 行内可用宽 = 表单宽 - 卡片左右内边距(10×2=20)；再扣标签列、按钮估算宽与间距。
+		// 工具页现已拍平为单一卡片（无内嵌子卡片），故只扣一层卡片内边距。
+		// 按钮估算宽偏宽（中文 2~4 字 + 内边距约 100），确保输入框不会被挤窄到把按钮挤出。
+		const btnEst float32 = 100
+		inW := formWidth - 20 - formLabelW - 6 - btnEst - 6
+		if inW < 80 {
+			inW = 80 // 窄窗下限，避免输入框消失 / floor for very narrow windows
+		}
+		inputBox(buf, inW)
+		if btn(T(btnKey)) && strings.TrimSpace(*buf) != "" {
+			onClick()
+		}
+	})
+}
+
+func ToolsPanel() {
+	// 整页单一卡片（PanelBg），与「服务端」「代理」页同一风格；各组用加粗小标题区分，
+	// 不再用内嵌子卡片（RowBgA 浅色块），避免与其它页面风格脱节。
+	// A single page-wide card (PanelBg), matching the Server/Proxy pages; groups are separated
+	// by bold sub-headers instead of nested sub-cards (the faint RowBgA insets felt inconsistent).
+	Container(Attrs(FixWidth(formWidth), Grow(1), Gap(10), fillBg(Th.PanelBg), Pad(10), Corners(8)), func() {
+		Container(Attrs(Viewport, Grow(1), Gap(10)), func() {
+			ScrollOnInput()
+			ScrollBars()
+
+			// 多配置档案 / multi-config profiles
+			Label(T("tool_profiles"), FontWeight(WeightBold))
+			Container(Attrs(Gap(6), Expand), func() {
+				Label(Tf("tool_profile_current", activeProfile))
+				// 档案切换：每个档案一个按钮，当前档案用强调色高亮（与菜单、按钮风格一致）。
+				// Profile switch: one button per profile; the active one is highlighted with the
+				// accent, consistent with the menu and buttons elsewhere.
+				Container(Attrs(Gap(6), Expand), func() {
+					for _, name := range ListProfiles() {
+						n := name
+						cur := n == activeProfile
+						Container(Attrs(Row, CrossMid, Pad2(4, 10), Corners(4), NoClip,
+							fillBg(Th.ButtonBg), BorderWidth(1), BorderColorVec(Th.ButtonBg)), func() {
+							if cur {
+								ModAttrs(fillBg(Th.Accent), BorderColorVec(Th.Accent))
+							} else if IsHovered() {
+								ModAttrs(fillBg(Th.ButtonBgHover))
+							}
+							st := ProcessButtonEvents(false)
+							Label(n, TextColorVec(Th.ButtonText))
+							if st.Clicked && !cur {
+								SwitchProfile(n)
+							}
+						})
+					}
+				})
+				profileActionRow("tool_new_profile", "tool_profile_create", &appState.profileNewBuf, func() {
+					NewProfile(strings.TrimSpace(appState.profileNewBuf))
+					appState.profileNewBuf = ""
+				})
+				profileActionRow("tool_profile_rename", "tool_profile_rename_btn", &appState.profileRenameBuf, func() {
+					RenameProfile(activeProfile, strings.TrimSpace(appState.profileRenameBuf))
+					appState.profileRenameBuf = ""
+				})
+				if btn(T("tool_profile_delete")) {
+					DeleteProfile(activeProfile)
+				}
+			})
+
+			// 网络测试 / network tests
+			Label(T("tool_net"), FontWeight(WeightBold))
+			Container(Attrs(Gap(8), Expand), func() {
+				Container(Attrs(Row, CrossMid, Gap(8)), func() {
+					if btn(T("tool_connectivity_test")) && !appState.netTest.testing {
+						triggerConnectivity()
+					}
+					if btn(T("tool_latency_test")) && !appState.netTest.testing {
+						triggerLatency()
+					}
+				})
+				if r := netConnResult(); r != "" {
+					Label(r, TextColorVec(Th.TextSecondary))
+				}
+				if r := netLatencyTxt(); r != "" {
+					Label(r, TextColorVec(Th.TextSecondary))
+				}
+			})
+
+			// 开机自启 / autostart
+			Label(T("tool_autostart"), FontWeight(WeightBold))
+			Container(Attrs(Gap(8), Expand), func() {
+				enabled := isAutostartEnabled()
+				Label(Tf("tool_autostart_status", boolText(enabled)), TextColorVec(Th.TextSecondary))
+				Container(Attrs(Row, CrossMid, Gap(8)), func() {
+					if btn(T("tool_autostart_on")) {
+						if err := enableAutostart(); err != nil {
+							pushAppLogErr(Tf("log_autostart_fail", err.Error()))
+						} else {
+							pushAppLog(T("log_autostart_on"))
+						}
+					}
+					if btn(T("tool_autostart_off")) {
+						if err := disableAutostart(); err != nil {
+							pushAppLogErr(Tf("log_autostart_fail", err.Error()))
+						} else {
+							pushAppLog(T("log_autostart_off"))
+						}
+					}
+				})
+			})
+		})
+	})
+}
+
+// boolText 把布尔转成本地化的「开/关」文案。
+// boolText renders a bool as the localized on/off text.
+func boolText(b bool) string {
+	if b {
+		return T("on")
+	}
+	return T("off")
+}
+
+// LogPanel 运行日志区：只读逐行显示，可滚动、可选中复制。
+// LogPanel: runtime log area — read-only per-line display, scrollable, selectable + copy.
 func LogPanel() {
-	// 合并程序自身日志与 frpc 进程日志（各自来源处已裁剪到最多 1000 行）。
-	// 仅在日志版本号变化时才重建（按需重建），避免每帧拷贝 ≤2000 字符串造成分配抖动；
-	// 版本号由 pushAppLog / frpc.appendLog 在追加日志时原子自增（可由后台 goroutine 触发）。
-	// Merge the app's own log with the frpc process log (each capped at 1000 lines upstream).
-	// Rebuild only when the log version changed (on demand) to avoid copying ≤2000 strings
-	// every frame; the version is atomically bumped by pushAppLog / frpc.appendLog.
 	if atomic.LoadUint64(&logGen) != appState.logGen {
 		appState.logGen = atomic.LoadUint64(&logGen)
 		lines := make([]string, 0, len(appState.appLog)+len(frpc.LogLines()))
@@ -385,52 +576,36 @@ func LogPanel() {
 	lines := appState.logLines
 
 	hovering := false
-	Container(Attrs(Grow(1), Expand, Clip, Pad(10), Gap(6), BackgroundVec(Th.PanelBg), Corners(8)), func() {
-		// 标题行：左侧标题，右侧「复制」按钮（复制选中行，无选中则全部）。
-		// Title row: heading on the left, Copy button on the right.
+	Container(Attrs(Grow(1), Expand, Clip, Pad(10), Gap(6), fillBg(Th.PanelBg), Corners(8)), func() {
 		Container(Attrs(Row, CrossMid, Gap(8), Expand), func() {
 			Label(T("log_title"), FontWeight(WeightBold))
 			Filler(1)
 			if btn(T("log_copy")) {
 				copyLogSelection()
 			}
+			if btn(T("log_clear")) {
+				clearLog()
+			}
 		})
-		// 日志滚动区：逐行只读 Label；Viewport 撑满、背景铺满。
-		// Log scroll area: per-line read-only Labels; Viewport fills and its background covers.
-		//
-		// 选中方式（三种并存）：
-		//   · 单击某行：选中该行；
-		//   · 按住鼠标在行上拖动：从按下行到当前悬停行的一段连续选区（拖选多行）；
-		//   · Shift+单击：从已有起点扩展到单击行（兼容旧习惯）。
-		// Selection methods (all coexist):
-		//   · click a row to select it;
-		//   · press and drag across rows for a contiguous multi-row selection;
-		//   · Shift+click to extend from the existing anchor (legacy habit).
 		Container(Attrs(Viewport, Grow(1)), func() {
 			ScrollOnInput()
 			ScrollBars()
-			// 钉底逻辑（pin-to-bottom）：仅当滚动条已在最底部时才自动滚到底；
-			// 用户主动上滑查看历史日志则取消钉底，滚回底部再恢复。
-			// Pin-to-bottom: only auto-scroll when the bar is already at the bottom;
-			// scrolling up to inspect history unpins, scrolling back to the bottom re-pins.
 			st := GetScrollingState()
 			atBottom := st.Offset[1] >= st.MaxOffset[1]-2
 			if st.ActiveThisFrame && st.OffsetDelta[1] < -0.5 {
-				appState.logStick = false // 用户上滑：取消钉底 / user scrolled up: unpin
+				appState.logStick = false
 			} else if !st.Needed || atBottom {
-				appState.logStick = true // 未溢出或已回到底：恢复钉底 / not overflowing or back at bottom: re-pin
+				appState.logStick = true
 			}
 			if appState.logStick && st.Needed {
-				SetScrollOffset(Vec2{0, st.MaxOffset[1]}) // 钉到底 / pin to bottom
+				SetScrollOffset(Vec2{0, st.MaxOffset[1]})
 				if !atBottom {
-					RequestNextFrame() // 内容增长尚未到底，继续追赶 / keep catching up while content grows
+					RequestNextFrame()
 				}
 			}
 			if IsHovered() {
 				hovering = true
 			}
-			// 鼠标松开即结束拖选（无论松开在何处）。
-			// Release ends the drag no matter where the pointer is released.
 			if GetFrameInput().Mouse == MouseRelease {
 				appState.logDrag = false
 			}
@@ -438,27 +613,23 @@ func LogPanel() {
 				idx := i
 				ContainerWithKey(idx, Attrs(Row, CrossMid, Expand, FixHeight(20), Gap(4), Pad2(0, 6)), func() {
 					if inLogSel(idx) {
-						ModAttrs(BackgroundVec(Th.HoverBg)) // 选中行：中性浅灰高亮 / selected line: neutral light-gray highlight
+						ModAttrs(fillBg(Th.HoverBg))
 					}
 					if IsClicked() {
 						if GetInputState().Modifiers&ModShift != 0 {
-							appState.logSelB = idx // Shift+单击：仅扩展终点 / Shift+click: extend focus only
+							appState.logSelB = idx
 						} else {
 							appState.logSelA = idx
 							appState.logSelB = idx
-							appState.logDrag = true // 普通按下：开始拖选 / plain press: begin drag
+							appState.logDrag = true
 						}
 					} else if appState.logDrag && IsHovered() {
-						// 拖选过程中：光标悬停到哪行，选区终点就跟到哪行。
-						// During a drag: the focus follows whichever row the cursor hovers.
 						appState.logSelB = idx
 					}
 					Label(lines[idx], TextColorVec(Th.TextSecondary))
 				})
 			}
 		})
-		// 仅在鼠标位于日志区内时响应 Ctrl+C，避免与输入框的复制冲突。
-		// Only react to Ctrl+C while hovering the log area, so it won't hijack copy in input fields.
 		if hovering && GetFrameInput().Key == KeyC && GetInputState().Modifiers&ModCtrl != 0 {
 			copyLogSelection()
 		}
@@ -486,7 +657,7 @@ func copyLogSelection() {
 	}
 	a, b := appState.logSelA, appState.logSelB
 	if a < 0 {
-		a, b = 0, len(appState.logLines)-1 // 无选中：复制全部 / none selected: copy all
+		a, b = 0, len(appState.logLines)-1
 	}
 	if a > b {
 		a, b = b, a
@@ -498,4 +669,18 @@ func copyLogSelection() {
 	}
 	RequestTextCopy(sb.String())
 	pushAppLog(T("log_copied"))
+}
+
+// clearLog 清空运行日志显示（程序日志 + frpc 进程日志），并重置选区。
+// 只清内存里的显示副本；磁盘上的 frpc 文件日志不受影响（始终保留供排障）。
+// clearLog clears the on-screen run log (app log + frpc process log) and resets the selection.
+// Only the in-memory display copy is cleared; the on-disk frpc file log is untouched (kept for
+// troubleshooting).
+func clearLog() {
+	appState.appLog = nil
+	frpc.ClearLogs()
+	appState.logSelA = -1
+	appState.logSelB = -1
+	bumpLog()
+	pushAppLog(T("log_cleared"))
 }

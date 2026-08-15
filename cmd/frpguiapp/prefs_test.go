@@ -113,7 +113,7 @@ func TestThemePersistedRoundTrip(t *testing.T) {
 		appTheme, prefsPath, Th.MenuBarBg[0], Th.MenuBarBg[2])
 }
 
-// TestThemeMenuOrder 锁定「主题」菜单的固定展示顺序：简约（默认）置顶、深色紧随其后，
+// TestThemeMenuOrder 锁定「主题」菜单的固定展示顺序：浅色（默认）置顶、深色紧随其后，
 // 其余彩色主题按色系排列。任何改动若打乱此契约都会被本测试拦截。
 // TestThemeMenuOrder locks the Theme menu's display order: minimal (default) on top, dark
 // right beneath it, then the colored themes. Any change that breaks this contract fails.

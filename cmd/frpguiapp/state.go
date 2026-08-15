@@ -23,6 +23,7 @@ var appState = struct {
 	selected      int // 当前选中的代理规则索引（-1 表示未选）；用索引而非指针，避免切片扩容后指针悬空 / selected proxy index (-1 = none); index (not pointer) avoids dangling refs after slice growth
 	cfgName       string // 当前已加载配置的文件名（控制区第二行「已加载：」后面的内容） / Currently loaded config file name (content after "已加载：" in control panel row 2)
 	serverPortBuf string // 服务端端口的字符串缓冲（TextInput 只接受 *string） / String buffer for the server port (TextInput only accepts *string)
+	serverBuf     serverBuf // 服务端整数字段（连接池/心跳等）的字符串缓冲 / string buffers for server int fields (pool/heartbeat/etc.)
 	edit          proxyEdit
 	appLog        []string // 程序自身自检/事件日志（与 frpc 进程日志分离，始终显示在 GUI） / App's own self-check/event log, separate from frpc process logs
 	logLines []string // 合并后的日志行（程序日志 + frpc 日志），供选中复制 / merged log lines (app + frpc) for selection + copy
@@ -32,10 +33,33 @@ var appState = struct {
 	logDrag  bool     // 是否正在鼠标拖选日志行 / whether a log row drag-selection is in progress
 	logStick bool     // 日志是否处于「钉住底部」模式（用户上滑查看历史时取消，滚回底部恢复） / whether the log is pinned to the bottom (unpinned when the user scrolls up, re-pinned at bottom)
 	selfCheck     bool     // 启动自检是否已执行（仅首帧执行一次） / Whether the startup self-check has run (once, on the first frame)
+	activeTab    string   // 当前顶部标签页：server / proxy / tools / log / current top tab
+	profileNewBuf   string // 新建档案名输入缓冲 / new-profile name input buffer
+	profileRenameBuf string // 重命名档案名输入缓冲 / rename-profile name input buffer
+	netTest      netTestState // 连通性/延迟测试的状态与结果 / connectivity/latency test state + result
 }{
 	selected: -1,          // 默认未选中任何代理 / no proxy selected by default
 	edit:     proxyEdit{idx: -1},
+	activeTab: "server",   // 默认进入「服务端」标签页 / start on the Server tab
 }
+
+// netTestState 保存连通性/延迟测试的最新结果与进行中标记。
+// netTestState holds the latest connectivity/latency test result and an in-progress flag.
+type netTestState struct {
+	testing  bool   // 是否正在测试（避免重复触发） / in progress (avoid duplicate triggers)
+	connResult string // 连通性测试结论文案 / connectivity verdict text
+	latencyMs  float64 // 延迟测试结果（毫秒） / latency result in milliseconds
+	latencyTxt string // 延迟测试结论文案 / latency verdict text
+}
+
+// formWidth 为当前标签页内容区表单的可用宽度（每帧由 RootView 按窗口宽度钳制）。
+// Shirei 的伸缩布局在容器变窄时不会从已增长的子节点回收尺寸，故表单输入框宽度必须
+// 由这里显式给定（FixWidth），而非用 Grow(1) 填充——这是上一轮已厘清的约束。
+// formWidth is the available width of the current tab's form column (clamped per frame by
+// RootView from the window width). Shirei's flex never reclaims grown children when the
+// container narrows, so input widths must be pinned here (FixWidth) rather than filled with
+// Grow(1) — a constraint clarified in an earlier round.
+var formWidth float32 = 680
 
 // frpc 为后台 frpc 子进程管理器。
 // frpc is the background frpc subprocess manager.
@@ -174,6 +198,41 @@ type proxyEdit struct {
 	idx         int    // 当前桥接的代理索引（-1 表示无）；用于检测选中项切换 / proxied proxy index (-1 = none); detects selection change
 	localPort  string
 	remotePort string
+	customDomainsBuf string // customDomains（逗号分隔）输入缓冲 / customDomains (comma-separated) buffer
+	allowUsersBuf    string // allowUsers（逗号分隔）输入缓冲 / allowUsers (comma-separated) buffer
+	pluginParamsBuf  string // 插件参数（每行 key=value）输入缓冲 / plugin params (one key=value per line) buffer
+	hcInterval  string // healthCheck.interval 缓冲 / healthCheck.interval buffer
+	hcTimeout   string // healthCheck.timeout 缓冲 / healthCheck.timeout buffer
+	hcMaxFailed string // healthCheck.maxFailed 缓冲 / healthCheck.maxFailed buffer
+}
+
+// serverBuf 服务端整数字段（连接池/心跳/超时/admin 端口）的字符串缓冲，
+// 与 proxyEdit 同理把 int 桥接为 TextInput 所需的字符串。
+// serverBuf holds string buffers for the server's integer fields (pool/heartbeat/timeout/
+// admin port), bridging ints to the string TextInput requires, like proxyEdit.
+type serverBuf struct {
+	poolCount          string
+	heartbeatInterval  string
+	heartbeatTimeout   string
+	dialServerTimeout  string
+	dialServerKeepAlive string
+	adminPort          string
+}
+
+// loadConfigBuffers 用当前 appState.cfg 回填所有字符串缓冲（服务端端口、服务端整数字段）。
+// 在首次加载配置、导入配置、切换档案后调用，确保输入框显示的是磁盘上的真实值。
+// loadConfigBuffers refills every string buffer (server port + server ints) from the current
+// appState.cfg. Call after first load, config import, or profile switch so inputs show the
+// on-disk values.
+func loadConfigBuffers() {
+	c := &appState.cfg
+	appState.serverPortBuf = portDisplay(c.ServerPort)
+	appState.serverBuf.poolCount = portDisplay(c.Transport.PoolCount)
+	appState.serverBuf.heartbeatInterval = portDisplay(c.Transport.HeartbeatInterval)
+	appState.serverBuf.heartbeatTimeout = portDisplay(c.Transport.HeartbeatTimeout)
+	appState.serverBuf.dialServerTimeout = portDisplay(c.Transport.DialServerTimeout)
+	appState.serverBuf.dialServerKeepAlive = portDisplay(c.Transport.DialServerKeepAlive)
+	appState.serverBuf.adminPort = portDisplay(c.Admin.Port)
 }
 
 // ioResult 是一次导入/导出文件选择的结果，由主线程的 runIODialog 构造后直接交给 handleIO 处理。
@@ -250,6 +309,83 @@ func parsePort(s string) int {
 		return v
 	}
 	return 0
+}
+
+// joinList 把字符串切片用逗号+空格拼接（用于 customDomains/allowUsers 的展示与编辑）。
+// joinList joins a string slice with ", " (used to display/edit customDomains/allowUsers).
+func joinList(xs []string) string {
+	out := make([]string, 0, len(xs))
+	for _, x := range xs {
+		x = strings.TrimSpace(x)
+		if x != "" {
+			out = append(out, x)
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
+// splitList 把逗号/空白分隔的字符串拆成切片（逆操作；空串返回 nil）。
+// splitList splits a comma/whitespace separated string into a slice (inverse; empty → nil).
+func splitList(s string) []string {
+	if strings.TrimSpace(s) == "" {
+		return nil
+	}
+	parts := strings.Split(s, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// joinPluginParams 把插件参数字典渲染成「k=v, k2=v2」单行文本（用于单行编辑框）。
+// joinPluginParams renders the plugin-param map as a single "k=v, k2=v2" line (for a
+// single-line input box).
+func joinPluginParams(m map[string]string) string {
+	if len(m) == 0 {
+		return ""
+	}
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	parts := make([]string, 0, len(keys))
+	for _, k := range keys {
+		parts = append(parts, k+"="+m[k])
+	}
+	return strings.Join(parts, ", ")
+}
+
+// splitPluginParams 解析「k=v, k2=v2」单行文本为字典（空串返回 nil）。
+// splitPluginParams parses a "k=v, k2=v2" single line into a map (empty → nil).
+func splitPluginParams(s string) map[string]string {
+	if strings.TrimSpace(s) == "" {
+		return nil
+	}
+	out := map[string]string{}
+	for _, part := range strings.Split(s, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		k, v, ok := strings.Cut(part, "=")
+		k = strings.TrimSpace(k)
+		if !ok || k == "" {
+			continue
+		}
+		out[k] = strings.TrimSpace(v)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // pushAppLog 追加一条程序自身日志（自检/关键事件），仅在 GUI 主线程调用，无需加锁。

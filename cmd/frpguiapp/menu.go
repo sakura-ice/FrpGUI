@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Mirai. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-// menu.go：顶部菜单栏（字体/语言/帮助）、下拉浮层机制与「关于」弹窗。
-// menu.go: top menu bar (Font/Language/Help), dropdown plumbing, and the About dialog.
+// menu.go：顶部菜单栏（档案/主题/字体/语言/帮助）、下拉浮层机制与「关于」弹窗。
+// menu.go: top menu bar (Profile/Theme/Font/Language/Help), dropdown plumbing, and the About dialog.
 package main
 
 import (
@@ -10,27 +10,42 @@ import (
 	. "go.hasen.dev/shirei/widgets"
 )
 
-// MenuBar 顶部菜单栏：仅三个按钮——字体 / 语言 / 帮助。
-// 字体让用户选择并热载入全局 UI 字体；语言切换或重新载入语言包；
-// 帮助打开「关于」小弹窗（不写入日志）。
-// MenuBar is the top bar with exactly three buttons: Font / Language / Help.
-// Font lets the user pick and hot-reload the global UI font; Language switches or reloads
-// the language pack; Help opens the About dialog (not logged).
+// MenuBar 顶部菜单栏：档案 / 主题 / 字体 / 语言 / 帮助。
+// 档案快速切换多配置档案；主题切换配色并热载入；字体选择并热载入全局 UI 字体；
+// 语言切换或重新载入语言包；帮助打开「关于」小弹窗（不写入日志）。
+// MenuBar is the top bar: Profile / Theme / Font / Language / Help.
+// Profile switches multi-config profiles; Theme switches the palette and hot-reloads;
+// Font picks and hot-reloads the global UI font; Language switches or reloads the language
+// pack; Help opens the About dialog (not logged).
 func MenuBar() {
-	Container(Attrs(Row, CrossMid, Gap(8), Pad2(8, 12), MinHeight(44), Expand, BackgroundVec(Th.MenuBarBg)), func() {
-		// 字体：选择并热载入全局 UI 字体（family 名对应系统已安装字体；空串=系统默认）。
-		// Font: pick and hot-reload the global UI font (family matches an installed system
-		// font; empty string = system default).
-		// 字体：打开「选择字体」弹窗（列出系统全部字体，跨平台、动态枚举）。
-		// Font: open the font-picker dialog (lists every system font, cross-platform and dynamic).
-		menuBtn(T("menu_font"), func() {
-			menuItemRow(T("font_select"), func() {
-				_fontPickerOpen = true
+	Container(Attrs(Row, CrossMid, Gap(8), Pad2(8, 12), MinHeight(44), Expand, fillBg(Th.MenuBarBg)), func() {
+		// 档案：列出所有多配置档案，点击即切换（停 frpc→保存当前→载入目标）；
+		// 当前激活档案在名字后追加「（当前）」。管理（新建/重命名/删除）统一在
+		// 「工具」标签页完成，菜单只负责快速切换，避免在此堆砌操作。
+		// Profiles: list every multi-config profile; clicking switches (stop frpc → save current
+		// → load target). The active profile is marked with "(current)". Full management (new/
+		// rename/delete) lives on the Tools tab; the menu only switches for speed.
+		menuBtn(T("menu_profile"), func() {
+			for _, name := range ListProfiles() {
+				n := name
+				label := n
+				if n == activeProfile {
+					label += T("font_current")
+				}
+				menuItemRow(label, func() {
+					SwitchProfile(n)
+					_mbState.open = false
+				})
+			}
+			MenuSeparator()
+			menuItemRow(T("profile_manage"), func() {
+				appState.activeTab = "tools"
+				RequestNextFrame()
 				_mbState.open = false
 			})
 		})
 		// 主题：动态枚举内置/theme/*.toml（内置 minimal 与 dark 恒在），按各主题自己的
-		// theme_name 列出；切换即热载入（Th 下一帧自动生效）并持久化。浅色主题（简约/蓝色/绿色/
+		// theme_name 列出；切换即热载入（Th 下一帧自动生效）并持久化。浅色主题（浅色/蓝色/绿色/
 		// 粉色/橙色/咖啡/薄荷）用马卡龙淡色+黑字；深色主题（深色 Dark）用暗底+白字。
 		// Theme: enumerate built-in/theme/*.toml dynamically (built-in "minimal" and "dark" always
 		// present), listed by each theme's own theme_name; switching hot-reloads (Th next frame)
@@ -48,6 +63,14 @@ func MenuBar() {
 					_mbState.open = false
 				})
 			}
+		})
+		// 字体：打开「选择字体」弹窗（列出系统全部字体，跨平台、动态枚举）。
+		// Font: open the font-picker dialog (lists every system font, cross-platform and dynamic).
+		menuBtn(T("menu_font"), func() {
+			menuItemRow(T("font_select"), func() {
+				_fontPickerOpen = true
+				_mbState.open = false
+			})
 		})
 		// 语言：动态枚举 lang/*.toml，按各语言包自己的 lang_name 列出；切换即热载入并持久化。
 		// Language: enumerate lang/*.toml dynamically, listed by each pack's own lang_name;
@@ -149,7 +172,7 @@ func menuBtn(label string, fn func()) {
 		// drop some Han glyphs.
 		menuAttrs := []AttrsFn{MinWidth(160), MaxWidth(600), MaxHeight(maxH),
 			Corners(4), Pad2(6, 0), Gap(2), Clip,
-			BackgroundVec(Th.PanelBg),
+			fillBg(Th.PanelBg),
 			BorderWidth(1), BorderColorVec(Th.BorderSubtle)}
 		menuAttrs = append(menuAttrs, uiFontAttrs()...)
 		ContainerWithKey("action-menu", Attrs(menuAttrs...), func() {
@@ -176,9 +199,9 @@ func menuBtn(label string, fn func()) {
 // over the label. Returns true on the click frame.
 func menuItemRow(label string, onClick func()) {
 	Container(Attrs(Row, Expand, CrossAlign(AlignMiddle), Pad2(4, 8), Gap(12),
-		BackgroundVec(Th.PanelBg), NoClip), func() {
+		fillBg(Th.PanelBg), NoClip), func() {
 		if IsHovered() {
-			ModAttrs(BackgroundVec(Th.HoverBg)) // 悬停浅灰高亮，垫在文字下方 / light-gray hover behind text
+			ModAttrs(fillBg(Th.HoverBg)) // 悬停浅灰高亮，垫在文字下方 / light-gray hover behind text
 		}
 		if IsClicked() {
 			onClick()
@@ -225,7 +248,7 @@ func aboutPopup() {
 		boxW, boxH := float32(400), float32(240)
 		// 暗色遮罩：覆盖整个窗口，点击任意处关闭弹窗。
 		// Dim backdrop: covers the whole window; clicking anywhere dismisses the dialog.
-		Container(Attrs(FixWidth(winW), FixHeight(winH), NoClip, BackgroundVec(Th.OverlayBg)), func() {
+		Container(Attrs(FixWidth(winW), FixHeight(winH), NoClip, fillBg(Th.OverlayBg)), func() {
 			ModAttrs(FloatVec(Vec2{0, 0}))
 			if IsClicked() {
 				_aboutOpen = false
@@ -235,7 +258,7 @@ func aboutPopup() {
 		// About card: fixed-size and centered; stacks title/version/desc/copyright vertically,
 		// with the Close button pinned bottom-right.
 		attrs := []AttrsFn{FixWidth(boxW), FixHeight(boxH), Corners(8),
-			Pad(16), Gap(8), BackgroundVec(Th.PanelBg),
+			Pad(16), Gap(8), fillBg(Th.PanelBg),
 			BorderWidth(1), BorderColorVec(Th.PanelBorder), NoClip}
 		attrs = append(attrs, uiFontAttrs()...)
 		Container(Attrs(attrs...), func() {
@@ -275,7 +298,7 @@ func fontPickerPopup() {
 		boxW, boxH := float32(360), float32(520)
 		// 暗色遮罩：覆盖整个窗口，点击任意处关闭弹窗。
 		// Dim backdrop: covers the whole window; clicking anywhere dismisses the dialog.
-		Container(Attrs(FixWidth(winW), FixHeight(winH), NoClip, BackgroundVec(Th.OverlayBg)), func() {
+		Container(Attrs(FixWidth(winW), FixHeight(winH), NoClip, fillBg(Th.OverlayBg)), func() {
 			ModAttrs(FloatVec(Vec2{0, 0}))
 			if IsClicked() {
 				_fontPickerOpen = false
@@ -284,7 +307,7 @@ func fontPickerPopup() {
 		// 卡片：固定尺寸并居中；标题 + 可滚动字体列表 + 底部关闭按钮。
 		// Card: fixed-size and centered; title + scrollable font list + bottom close button.
 		attrs := []AttrsFn{FixWidth(boxW), FixHeight(boxH), Corners(8),
-			Pad(12), Gap(8), BackgroundVec(Th.PanelBg),
+			Pad(12), Gap(8), fillBg(Th.PanelBg),
 			BorderWidth(1), BorderColorVec(Th.PanelBorder), NoClip}
 		attrs = append(attrs, uiFontAttrs()...)
 		Container(Attrs(attrs...), func() {
@@ -308,7 +331,7 @@ func fontPickerPopup() {
 		// the viewport (~400) far smaller than the content, so ScrollOnInput/ScrollBars
 		// have something to scroll and the scrollbar appears. Font pinned via uiFontAttrs().
 		Container(Attrs(Expand, Grow(1), MaxHeight(boxH-120), Pad2(4, 0), Gap(2),
-			BackgroundVec(Th.RowBgA), Corners(4), Clip), func() {
+			fillBg(Th.RowBgA), Corners(4), Clip), func() {
 				ScrollOnInput()
 				ScrollBars()
 				// 「系统默认」始终置顶作为重置项；当前选中的真实字体紧随其后置顶显示，
@@ -393,9 +416,9 @@ func fontRow(family, label string) {
 		bg = Th.RowBgB
 	}
 	Container(Attrs(Row, Expand, CrossAlign(AlignMiddle), Pad2(4, 8), Gap(8),
-		BackgroundVec(bg), NoClip), func() {
+		fillBg(bg), NoClip), func() {
 		if IsHovered() {
-			ModAttrs(BackgroundVec(Th.RowHoverBg))
+			ModAttrs(fillBg(Th.RowHoverBg))
 		}
 		if IsClicked() {
 			setFont(family)

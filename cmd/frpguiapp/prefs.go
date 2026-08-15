@@ -20,7 +20,8 @@ type prefs struct {
 	LogLevel string `json:"log_level"` // 日志级别（DEBUG/INFO/WARN/ERROR），默认 INFO / log level (default INFO)
 	SideBarWidth float32 `json:"sidebar_width"` // 左栏宽度（像素），默认 400 / left sidebar width in px (default 400)
 	SideBarCollapsed bool `json:"sidebar_collapsed"` // 左栏是否折叠 / whether the left sidebar is collapsed
-	Theme    string `json:"theme"`     // 当前主题 id（minimal/blue/green/.../dark），默认 "minimal" / active theme id (default "minimal")
+	Theme        string `json:"theme"`         // 当前主题 id（minimal/blue/green/.../dark），默认 "minimal" / active theme id (default "minimal")
+	ActiveProfile string `json:"active_profile"` // 当前激活的配置档案名（不含扩展名），默认 "default" / active config profile name (default "default")
 }
 
 // prefsPath 为偏好文件完整路径；由 initPrefs 按可执行文件所在目录设定。
@@ -93,15 +94,17 @@ func savePrefs(p prefs) {
 	}
 }
 
-// persistPrefs 把当前的语言、字体、日志级别、左栏布局与主题写回偏好文件。
-// persistPrefs writes the current language, font, log level, left-sidebar layout, and theme back.
+// persistPrefs 把当前的语言、字体、日志级别、左栏布局、主题与激活档案写回偏好文件。
+// persistPrefs writes the current language, font, log level, left-sidebar layout, theme, and
+// active profile back.
 func persistPrefs() {
 	savePrefs(prefs{
-		Lang:            appLang,
-		Font:            appFontFamily,
-		LogLevel:        appLogLevel,
-		SideBarWidth:    sideBarWidth,
+		Lang:             appLang,
+		Font:             appFontFamily,
+		LogLevel:         appLogLevel,
+		SideBarWidth:     sideBarWidth,
 		SideBarCollapsed: sideBarCollapsed,
-		Theme:           appTheme,
+		Theme:            appTheme,
+		ActiveProfile:    activeProfile,
 	})
 }
