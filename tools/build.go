@@ -1,0 +1,83 @@
+// Copyright (c) 2026 Mirai. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+// build.go：跨平台构建助手（纯 Go，无外部依赖、无 cgo）。
+// 用法 / Usage:
+//   go run ./tools                 # 按当前系统构建 / build for the host OS
+//   go run ./tools windows         # 交叉构建 Windows (FrpGUI.exe)
+//   go run ./tools linux           # 交叉构建 Linux
+//   go run ./tools darwin          # 交叉构建 macOS
+// 所有目标均 CGO_ENABLED=0（自绘文件选择器已取代 sqweek/dialog，无 cgo 依赖），
+// Windows 额外加 -H windowsgui（隐藏控制台窗口）。
+// All targets use CGO_ENABLED=0 (the self-drawn picker replaced sqweek/dialog, so no cgo),
+// and Windows additionally gets -H windowsgui (hide the console window).
+package main
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"runtime"
+)
+
+// cgoForTarget 返回该目标系统的 CGO_ENABLED 取值。
+// cgoForTarget returns the CGO_ENABLED value for the target OS.
+func cgoForTarget(goos string) string {
+	if goos == "darwin" {
+		return "CGO_ENABLED=1" // cocoabackend 经 AppKit 走 cgo / cocoabackend uses AppKit via cgo
+	}
+	return "CGO_ENABLED=0" // win32backend / x11backend / waylandbackend 均为纯 Go
+}
+
+func main() {
+	target := ""
+	if len(os.Args) > 1 {
+		target = os.Args[1]
+	}
+	goos := target
+	if goos == "" {
+		goos = runtime.GOOS
+	}
+	switch goos {
+	case "windows", "linux", "darwin":
+	default:
+		fmt.Fprintf(os.Stderr, "不支持的目标系统 / unsupported target: %s\n", goos)
+		os.Exit(2)
+	}
+
+	out := "FrpGUI"
+	if goos == "windows" {
+		out += ".exe"
+	}
+	ldflags := "-s -w -trimpath"
+	if goos == "windows" {
+		ldflags += " -H windowsgui"
+	}
+
+	cmd := exec.Command("go", "build",
+		"-ldflags="+ldflags,
+		"-o", out,
+		"./cmd/frpguiapp",
+	)
+	cmd.Env = append(os.Environ(),
+		"GOOS="+goos,
+		"GOARCH=amd64",
+		// Windows/Linux 后端（win32backend / x11backend / waylandbackend）均为纯 Go，可
+		// CGO_ENABLED=0 打出无 CGO 单二进制。macOS 的 cocoabackend 经 AppKit 走 cgo（Shirei
+		// 框架约束，非本应用代码），必须 CGO_ENABLED=1，且需在 macOS 上（含 Xcode Command
+		// Line Tools）构建——无法在本机纯 Go 交叉编译。
+		// Windows/Linux backends are pure Go (CGO_ENABLED=0 fine). macOS cocoabackend uses
+		// AppKit via cgo (a Shirei constraint, not our code), so it needs CGO_ENABLED=1 and must
+		// be built on macOS (with Xcode CLT) — no pure-Go cross-compile.
+		cgoForTarget(goos),
+	)
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+
+	fmt.Printf("构建 / building %s -> %s ...\n", goos, out)
+	if err := cmd.Run(); err != nil {
+		fmt.Fprintf(os.Stderr, "构建失败 / build failed: %v\n", err)
+		os.Exit(1)
+	}
+	fmt.Printf("完成 / done: %s\n", out)
+}

@@ -52,7 +52,11 @@ func loadPrefs() prefs {
 	if err != nil {
 		return p
 	}
-	_ = json.Unmarshal(data, &p)
+	if err := json.Unmarshal(data, &p); err != nil {
+		// 偏好文件损坏：不静默回退，记录告警以便用户察觉（仍继续用零值）。
+		// Corrupted prefs file: don't fail silently — log a warning (zero values still apply).
+		pushAppLogWarn(Tf("log_prefs_corrupt", err.Error()))
+	}
 	// 应用左栏布局偏好（带范围钳制）；文件中缺省时保留编译期默认值（400 / 未折叠）。
 	// Apply left-sidebar layout prefs (clamped); missing values keep compile-time defaults.
 	if p.SideBarWidth >= sideBarMinWidth && p.SideBarWidth <= sideBarMaxWidth {
@@ -81,7 +85,12 @@ func savePrefs(p prefs) {
 	if err != nil {
 		return
 	}
-	_ = os.WriteFile(prefsPath, data, 0644)
+	// 原子写 + 权限 0600：避免写到一半被杀截断 settings.json，且同机其他用户不可读。
+	// Atomic write + 0600: a kill mid-write can't truncate settings.json, and other local
+	// users can't read it.
+	if err := atomicWriteFile(prefsPath, data, 0o600); err != nil {
+		return
+	}
 }
 
 // persistPrefs 把当前的语言、字体、日志级别、左栏布局与主题写回偏好文件。

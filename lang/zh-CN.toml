@@ -112,3 +112,15 @@ log_saved = "已保存配置：%s"
 log_cfg_err = "配置加载错误：%s"
 log_copy = "复制"
 log_copied = "已复制日志到剪贴板"
+
+log_prefs_corrupt = "设置文件损坏，已使用默认值：%s"
+
+font_rescan = "刷新字体列表"
+
+io_up = "上一级"
+io_open = "打开"
+io_save = "保存"
+io_cancel = "取消"
+io_error_empty = "请输入文件名"
+io_error_notfound = "文件不存在"
+io_error_read = "无法读取目录：%s"

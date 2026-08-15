@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	. "go.hasen.dev/shirei"
 )
@@ -19,22 +20,41 @@ import (
 var appState = struct {
 	cfg           Config
 	loaded        bool
-	selected      *Proxy // 当前选中的代理规则（nil 表示未选） / Currently selected proxy rule (nil = none)
+	selected      int // 当前选中的代理规则索引（-1 表示未选）；用索引而非指针，避免切片扩容后指针悬空 / selected proxy index (-1 = none); index (not pointer) avoids dangling refs after slice growth
 	cfgName       string // 当前已加载配置的文件名（控制区第二行「已加载：」后面的内容） / Currently loaded config file name (content after "已加载：" in control panel row 2)
 	serverPortBuf string // 服务端端口的字符串缓冲（TextInput 只接受 *string） / String buffer for the server port (TextInput only accepts *string)
 	edit          proxyEdit
 	appLog        []string // 程序自身自检/事件日志（与 frpc 进程日志分离，始终显示在 GUI） / App's own self-check/event log, separate from frpc process logs
 	logLines []string // 合并后的日志行（程序日志 + frpc 日志），供选中复制 / merged log lines (app + frpc) for selection + copy
+	logGen   uint64    // 日志版本号：每次日志变更自增，LogPanel 据此判断是否需重建 logLines（避免每帧拷贝） / log version: bumped on every log change; LogPanel rebuilds logLines only when it changes
 	logSelA  int      // 选中行起点（行级选中）；-1 表示无选中 / selection anchor; -1 = none
 	logSelB  int      // 选中行终点 / selection focus
 	logDrag  bool     // 是否正在鼠标拖选日志行 / whether a log row drag-selection is in progress
 	logStick bool     // 日志是否处于「钉住底部」模式（用户上滑查看历史时取消，滚回底部恢复） / whether the log is pinned to the bottom (unpinned when the user scrolls up, re-pinned at bottom)
 	selfCheck     bool     // 启动自检是否已执行（仅首帧执行一次） / Whether the startup self-check has run (once, on the first frame)
-}{}
+}{
+	selected: -1,          // 默认未选中任何代理 / no proxy selected by default
+	edit:     proxyEdit{idx: -1},
+}
 
 // frpc 为后台 frpc 子进程管理器。
 // frpc is the background frpc subprocess manager.
 var frpc = newFrpcManager()
+
+// logGen 是全局日志版本计数器；pushAppLog 与 frpc.appendLog 追加日志时自增，
+// LogPanel 仅在版本变化时才合并重建 logLines，避免每帧拷贝 ≤2000 字符串造成分配抖动。
+// 初始值为 1（而非 0），使首帧 logGen(初始全局) 与 appState.logGen(零值) 不相等，
+// 从而强制首帧先构建一次 logLines。
+// logGen is a global log version counter; pushAppLog and frpc.appendLog bump it whenever a
+// log line is appended, and LogPanel only rebuilds logLines when the version changes. It
+// starts at 1 (not 0) so the first frame forces an initial build of logLines.
+var logGen uint64 = 1
+
+// bumpLog 原子自增日志版本号（可由后台 goroutine 调用，线程安全）。
+// bumpLog atomically increments the log version (safe to call from background goroutines).
+func bumpLog() {
+	atomic.AddUint64(&logGen, 1)
+}
 
 // appFontFamily 当前选中的全局 UI 字体族名（"" = 使用 Shirei 默认回退链）。
 // appFontFamily is the active global UI font family ("" = Shirei's default fallback chain).
@@ -74,14 +94,18 @@ func setFont(f string) {
 	RequestNextFrame()
 }
 
-// availableFontFamilies 枚举系统已注册的全部字体族（去重、按字母排序），供字体选择弹窗使用。
-// 数据来自 Shirei 的后台系统字体扫描（AllFontFaces），跨平台且完整——无需我们自己按
-// GOOS 写目录扫描，也不该写死某几个字体。
-// availableFontFamilies enumerates every registered font family (deduplicated, alphabetically
-// sorted) for the font picker. Data comes from Shirei's background system-font scan
-// (AllFontFaces): cross-platform and complete, so we don't hand-roll a GOOS-specific walker
-// or hardcode a few families.
-func availableFontFamilies() []string {
+// cachedFontFamilies 缓存系统字体族列表（启动时扫描一次，可由「刷新字体列表」按钮按需重扫）。
+// 字体枚举开销较大（遍历系统全部字体），绝不应每帧执行——弹窗渲染只读取此缓存。
+// cachedFontFamilies caches the system font families (scanned once at startup, re-scannable on
+// demand via the "Rescan Fonts" button). Enumerating fonts is expensive (walks every system
+// face) and must never run per frame — the picker only reads this cache.
+var cachedFontFamilies []string
+
+// scanFontFamilies 重新枚举系统字体族并写入缓存（去重 + 字母排序）。
+// 仅应在启动时与用户主动点击「刷新字体列表」时调用，不要放进渲染路径。
+// scanFontFamilies re-enumerates and caches the system font families (dedup + alphabetize).
+// Call it only at startup and when the user clicks "Rescan Fonts" — never inside a render path.
+func scanFontFamilies() {
 	faces := AllFontFaces()
 	seen := map[string]bool{}
 	var out []string
@@ -93,7 +117,19 @@ func availableFontFamilies() []string {
 		out = append(out, f.Family)
 	}
 	sort.Strings(out)
-	return out
+	cachedFontFamilies = out
+}
+
+// availableFontFamilies 返回已缓存的系统字体族列表；若尚未扫描则惰性扫描一次（兜底，
+// 正常情况下启动即已扫描）。不触发额外扫描，故可安全地被弹窗每帧调用。
+// availableFontFamilies returns the cached font-family list; if not yet scanned it scans once
+// lazily (a fallback — normally startup already scanned). It never triggers an extra scan, so
+// it's safe to call every frame from the picker.
+func availableFontFamilies() []string {
+	if cachedFontFamilies == nil {
+		scanFontFamilies()
+	}
+	return cachedFontFamilies
 }
 
 // defaultFontFamily 返回平台恰当的默认字体族。仅在 Windows 上钉「微软雅黑」
@@ -130,27 +166,31 @@ func uiFontAttrs() []AttrsFn {
 }
 
 // proxyEdit 选中代理的编辑缓冲：把整型端口桥接为 TextInput 所需的字符串。
+// 用 idx（索引）而非指针标识当前桥接的代理，避免切片扩容后指针悬空。
 // proxyEdit is the edit buffer for the selected proxy: bridges integer ports to the
-// string that TextInput requires.
+// string that TextInput requires. It identifies the proxied proxy by index (not pointer)
+// to avoid dangling references after the slice grows.
 type proxyEdit struct {
-	ptr        *Proxy // 当前桥接的代理指针，用于检测切换 / Pointer to the proxied proxy, used to detect selection change
+	idx         int    // 当前桥接的代理索引（-1 表示无）；用于检测选中项切换 / proxied proxy index (-1 = none); detects selection change
 	localPort  string
 	remotePort string
 }
 
-// ioResult 是一次导入/导出文件选择的结果，由后台 goroutine 经 ioCh 回传主线程处理，
-// 避免在非 GUI 线程直接修改界面状态。
-// ioResult carries one import/export file-selection result; a background goroutine sends it
-// back to the GUI main thread via ioCh to avoid mutating UI state off the GUI thread.
+// ioResult 是一次导入/导出文件选择的结果，由主线程的 runIODialog 构造后直接交给 handleIO 处理。
+// ioResult carries one import/export file-selection result, built on the main thread by
+// runIODialog and passed straight to handleIO.
 type ioResult struct {
 	kind string // "import" 或 "export" / "import" or "export"
 	path string
 	err  error
 }
 
-// ioCh 用于把文件选择结果安全地交还 GUI 主线程。
-// ioCh safely hands file-selection results back to the GUI main thread.
-var ioCh = make(chan ioResult, 1)
+// pendingIO 标记待在主线程弹出的文件选择类型（"import"/"export"/""）。由菜单按钮置位，
+// RootView 在主线程序列检测到后同步弹出原生对话框并应用结果——确保原生对话框运行于主线程。
+// pendingIO marks the file-picker type to open on the main thread ("import"/"export"/""). Set
+// by menu buttons and consumed by RootView, which shows the native dialog synchronously — so
+// the native picker always runs on the main thread.
+var pendingIO string
 
 // appLang 记录当前界面语言（"zh-CN" / "en"），供语言菜单切换与热重载使用。
 // appLang records the active UI language ("zh-CN" / "en") for the language menu's
@@ -224,6 +264,7 @@ func pushAppLog(line string) {
 	if len(appState.appLog) > 1000 {
 		appState.appLog = appState.appLog[len(appState.appLog)-1000:]
 	}
+	bumpLog() // 通知 LogPanel 日志已变更，按需重建 / signal LogPanel to rebuild on demand
 	logAppInfo(line)
 }
 

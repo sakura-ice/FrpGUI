@@ -8,6 +8,7 @@ package main
 
 import (
 	"strings"
+	"sync/atomic"
 
 	. "go.hasen.dev/shirei"
 	. "go.hasen.dev/shirei/widgets"
@@ -34,12 +35,15 @@ func RootView() {
 		runSelfCheck()
 		appState.selfCheck = true
 	}
-	// 处理文件选择结果（若有），统一在主线程应用，避免跨线程改状态。
-	// Apply any pending file-selection result on the main thread to avoid cross-thread state changes.
-	select {
-	case r := <-ioCh:
-		handleIO(r)
-	default:
+	// 处理待弹出的文件选择器：在主线程打开自绘文件选择弹窗（替代 sqweek/dialog，无 cgo
+	// 依赖），弹窗自身在 ioPickerPopup 中每帧渲染，确认/取消再回调 handleIO。
+	// Handle any pending file picker: open the self-drawn picker on the main thread (replacing
+	// sqweek/dialog, no cgo dependency); the popup renders each frame in ioPickerPopup and
+	// confirm/cancel calls back into handleIO.
+	if pendingIO != "" {
+		k := pendingIO
+		pendingIO = ""
+		openIOPicker(k)
 	}
 	// 执行托盘派发到主线程的操作（子类化 / 启动停止切换等）。
 	// Run tray-dispatched UI-thread work (subclass / start-stop toggle, etc.).
@@ -155,6 +159,7 @@ func RootView() {
 	// is unaffected by the root container's clipping.
 	aboutPopup()
 	fontPickerPopup()
+	ioPickerPopup()
 }
 
 // ControlPanel 控制区：启动/停止 + 配置状态 + 导入/导出配置。
@@ -265,16 +270,16 @@ func ProxyListPanel() {
 				// layer with a 1px-inset inner layer. The 1px inset MUST be on the OUTER Padding
 				// so the inner box actually shrinks and reveals the gray ring; an inner Padding
 				// would let the inner background cover the whole box and hide the border (the prior bug).
-				inset := float32(0)
-				if appState.selected == p {
-					inset = 1
-				}
-				ContainerWithKey(p, Attrs(Row, CrossMid, Expand, FixHeight(40), Gap(8),
+			inset := float32(0)
+			if appState.selected == i {
+				inset = 1
+			}
+				ContainerWithKey(i, Attrs(Row, CrossMid, Expand, FixHeight(40), Gap(8),
 					Pad2(inset, inset)), func() { // 选中时外层内缩 1px，露出细描边 / selected: outer inset 1px reveals thin border
 					if IsClicked() {
-						appState.selected = p
+						appState.selected = i
 					}
-				if appState.selected == p {
+				if appState.selected == i {
 					ModAttrs(BackgroundVec(Th.RowSelectedBorder)) // 选中：外层显示描边色 / selected: outer shows border color
 				}
 				Container(Attrs(Row, CrossMid, Expand, Grow(1), Gap(8), Pad2(0, 8),
@@ -307,7 +312,13 @@ func rowBg(i int, p *Proxy) [4]float32 {
 // ProxyEditorPanel 选中代理的详情编辑表单（固定高度、内容可滚动）。
 // ProxyEditorPanel: edit form for the selected proxy's details (fixed height, scrollable).
 func ProxyEditorPanel() {
-	p := appState.selected
+	// 用索引解析出当前选中的代理指针（索引无效或越界则视为未选）。
+	// Resolve the selected proxy by index (invalid/out-of-range index means none selected).
+	sel := appState.selected
+	var p *Proxy
+	if sel >= 0 && sel < len(appState.cfg.Proxies) {
+		p = &appState.cfg.Proxies[sel]
+	}
 	Container(Attrs(Gap(8), BackgroundVec(Th.PanelBg), Pad(10), Corners(8), FixHeight(300), Expand), func() {
 		// 标题行：左侧「代理详情」，右侧「删除代理」按钮（与代理列表的「新增」按钮对齐）
 		// Title row: "Proxy Details" on the left, the "Delete Proxy" button on the right
@@ -325,10 +336,11 @@ func ProxyEditorPanel() {
 			Label(T("select_proxy_hint"))
 			return
 		}
-		// 切换选中代理时同步端口字符串缓冲
-		// When the selected proxy changes, sync the port string buffers.
-		if appState.edit.ptr != p {
-			appState.edit.ptr = p
+		// 切换选中代理时同步端口字符串缓冲（用索引判断切换，避免指针比较）
+		// When the selected proxy changes, sync the port string buffers (detect change by
+		// index, not by pointer).
+		if appState.edit.idx != sel {
+			appState.edit.idx = sel
 			appState.edit.localPort = portDisplay(p.LocalPort)
 			appState.edit.remotePort = portDisplay(p.RemotePort)
 		}
@@ -358,11 +370,19 @@ func ProxyEditorPanel() {
 // selected lines (or all, if none selected) to the system clipboard.
 func LogPanel() {
 	// 合并程序自身日志与 frpc 进程日志（各自来源处已裁剪到最多 1000 行）。
+	// 仅在日志版本号变化时才重建（按需重建），避免每帧拷贝 ≤2000 字符串造成分配抖动；
+	// 版本号由 pushAppLog / frpc.appendLog 在追加日志时原子自增（可由后台 goroutine 触发）。
 	// Merge the app's own log with the frpc process log (each capped at 1000 lines upstream).
-	lines := make([]string, 0, len(appState.appLog)+len(frpc.LogLines()))
-	lines = append(lines, appState.appLog...)
-	lines = append(lines, frpc.LogLines()...)
-	appState.logLines = lines
+	// Rebuild only when the log version changed (on demand) to avoid copying ≤2000 strings
+	// every frame; the version is atomically bumped by pushAppLog / frpc.appendLog.
+	if atomic.LoadUint64(&logGen) != appState.logGen {
+		appState.logGen = atomic.LoadUint64(&logGen)
+		lines := make([]string, 0, len(appState.appLog)+len(frpc.LogLines()))
+		lines = append(lines, appState.appLog...)
+		lines = append(lines, frpc.LogLines()...)
+		appState.logLines = lines
+	}
+	lines := appState.logLines
 
 	hovering := false
 	Container(Attrs(Grow(1), Expand, Clip, Pad(10), Gap(6), BackgroundVec(Th.PanelBg), Corners(8)), func() {

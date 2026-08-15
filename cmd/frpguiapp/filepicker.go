@@ -1,0 +1,247 @@
+// Copyright (c) 2026 Mirai. All rights reserved.
+// SPDX-License-Identifier: MIT
+
+// filepicker.go：自绘文件选择弹窗，替代 sqweek/dialog，从而去掉 cgo 依赖，使 Win/macOS/
+// Linux 三平台都能打出纯 Go 单二进制（sqweek/dialog 在 Linux 走 GTK、macOS 走 Cocoa，均依赖
+// cgo，导致无法纯 Go 交叉编译，每个平台都要本机 C 工具链）。本选择器仅用于「导入/导出配置」
+// 两个 TOML 选择器，功能窄，自绘完全够用：目录优先列出、可进入子目录/返回上级、文件名可输入、
+// 导入模式仅显示 .toml、导出模式自动补 .toml 后缀。渲染模式与字体选择弹窗(fontPickerPopup)
+// 一致：Popup 遮罩 + 居中卡片，运行于主线程（由 RootView 在检测到 pendingIO 时打开）。
+// filepicker.go: a self-drawn file picker replacing sqweek/dialog to drop the cgo dependency,
+// so Win/macOS/Linux all ship as pure-Go single binaries (sqweek/dialog uses GTK on Linux and
+// Cocoa on macOS, both cgo — blocking pure-Go cross-compilation). Only used for the two TOML
+// config import/export pickers. Mirrors fontPickerPopup: a Popup backdrop + centered card on
+// the main thread.
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	. "go.hasen.dev/shirei"
+	. "go.hasen.dev/shirei/widgets"
+)
+
+// ioPicker* 是自绘文件选择弹窗的运行态。全部由主线程读写（弹窗在 RootView 每帧渲染，
+// 点击回调也在主线程），无并发问题。
+// ioPicker* holds the self-drawn file picker's runtime state. All touched on the main thread
+// (the popup renders every frame in RootView, clicks run on the main thread) — no concurrency.
+var (
+	ioPickerOpen  bool
+	ioPickerKind  string // "import" | "export"
+	ioPickerDir   string
+	ioPickerName  string
+	ioPickerError string
+)
+
+// fsEntry 是目录列表中的一项。
+// fsEntry is one item in the directory listing.
+type fsEntry struct {
+	name  string
+	isDir bool
+}
+
+// openIOPicker 打开自绘文件选择弹窗（由 RootView 在主线程调用，承接原 pendingIO 流程）。
+// 初始目录取程序所在目录（与 findFrpc 一致，跨平台稳定；GUI/启动器打开时 CWD 不可靠）。
+// openIOPicker opens the self-drawn picker (called on the main thread by RootView, taking over
+// the old pendingIO flow). Initial dir is the executable's directory (stable cross-platform,
+// matching findFrpc; CWD is unreliable when launched from a GUI/launcher).
+func openIOPicker(kind string) {
+	ioPickerKind = kind
+	ioPickerName = ""
+	ioPickerError = ""
+	dir := "."
+	if exe, err := os.Executable(); err == nil {
+		dir = filepath.Dir(exe)
+	}
+	ioPickerDir = dir
+	ioPickerOpen = true
+}
+
+func ioPickerClose() {
+	ioPickerOpen = false
+}
+
+// ioPickerList 读取目录内容：目录优先、各自按名排序；导入模式仅列 .toml 文件，导出模式列全部。
+// ioPickerList reads a directory: dirs first, each group sorted by name; import mode lists only
+// .toml files, export mode lists everything.
+func ioPickerList(dir string) []fsEntry {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		ioPickerError = Tf("io_error_read", err.Error())
+		return nil
+	}
+	var dirs, files []fsEntry
+	for _, e := range entries {
+		if e.IsDir() {
+			dirs = append(dirs, fsEntry{name: e.Name(), isDir: true})
+		} else if ioPickerKind == "import" {
+			if strings.EqualFold(filepath.Ext(e.Name()), ".toml") {
+				files = append(files, fsEntry{name: e.Name(), isDir: false})
+			}
+		} else {
+			files = append(files, fsEntry{name: e.Name(), isDir: false})
+		}
+	}
+	sort.Slice(dirs, func(i, j int) bool { return dirs[i].name < dirs[j].name })
+	sort.Slice(files, func(i, j int) bool { return files[i].name < files[j].name })
+	return append(dirs, files...)
+}
+
+// ioPickerConfirm 按当前模式确认选择：导入须为已存在的文件；导出自动补 .toml 后缀，再交给
+// handleIO 应用（与主线程同源，安全）。
+// ioPickerConfirm applies the choice per mode: import requires an existing file; export appends
+// .toml if missing, then hands off to handleIO (same main thread, safe).
+func ioPickerConfirm() {
+	name := strings.TrimSpace(ioPickerName)
+	if name == "" {
+		ioPickerError = T("io_error_empty")
+		return
+	}
+	path := filepath.Join(ioPickerDir, name)
+	if ioPickerKind == "import" {
+		info, err := os.Stat(path)
+		if err != nil || info.IsDir() {
+			ioPickerError = T("io_error_notfound")
+			return
+		}
+	} else if !strings.EqualFold(filepath.Ext(path), ".toml") {
+		path += ".toml"
+	}
+	handleIO(ioResult{kind: ioPickerKind, path: path, err: nil})
+	ioPickerClose()
+}
+
+// ioPickerCancel 取消选择，仍以「已取消」语义通知 handleIO（避免误判为操作失败）。
+// ioPickerCancel cancels; still notifies handleIO as "cancelled" so it isn't mistaken for a failure.
+func ioPickerCancel() {
+	handleIO(ioResult{kind: ioPickerKind, path: "", err: errCancelled})
+	ioPickerClose()
+}
+
+// ioPickerPopup 渲染自绘文件选择弹窗（Popup 遮罩 + 居中卡片）。点击遮罩任意处=取消。
+// ioPickerPopup renders the self-drawn picker (Popup backdrop + centered card). Clicking the
+// backdrop anywhere cancels.
+func ioPickerPopup() {
+	if !ioPickerOpen {
+		return
+	}
+	Popup(func() {
+		winW := GetHost().WindowSize[0]
+		winH := GetHost().WindowSize[1]
+		boxW, boxH := float32(460), float32(520)
+		// 暗色遮罩：覆盖整个窗口，点击任意处取消。
+		// Dim backdrop: covers the whole window; clicking anywhere cancels.
+		Container(Attrs(FixWidth(winW), FixHeight(winH), NoClip, BackgroundVec(Th.OverlayBg)), func() {
+			ModAttrs(FloatVec(Vec2{0, 0}))
+			if IsClicked() {
+				ioPickerCancel()
+			}
+		})
+		// 卡片：固定尺寸并居中；标题 + 当前目录 + 上级/文件名 + 可滚动列表 + 按钮。
+		// Card: fixed-size and centered; title + current dir + up/filename + scrollable list + buttons.
+		attrs := []AttrsFn{FixWidth(boxW), FixHeight(boxH), Corners(8),
+			Pad(12), Gap(8), BackgroundVec(Th.PanelBg),
+			BorderWidth(1), BorderColorVec(Th.PanelBorder), NoClip}
+		attrs = append(attrs, uiFontAttrs()...)
+		Container(Attrs(attrs...), func() {
+			ModAttrs(FloatVec(Vec2{(winW - boxW) / 2, (winH - boxH) / 2}))
+			title := T("dlg_import_title")
+			if ioPickerKind == "export" {
+				title = T("dlg_export_title")
+			}
+			Label(title, FontWeight(WeightBold), FontSize(16))
+			// 当前目录（单行展示，Clip 防溢出，过长由滚动/省略处理）。
+			// Current directory (single line, clipped against overflow).
+			Container(Attrs(Row, Expand, CrossAlign(AlignMiddle), Pad2(4, 6), Gap(6),
+				BackgroundVec(Th.RowBgA), Corners(4), Clip), func() {
+				Label(ioPickerDir, FontSize(12))
+			})
+			// 顶部行：上级按钮（左） + 文件名输入框（右，固定宽，不依赖侧栏宽度）。
+			// Top row: up button (left) + filename input (right, fixed width, not tied to sidebar).
+			Container(Attrs(Row, Expand, Gap(6), CrossMid), func() {
+				if btn(T("io_up")) {
+					if parent := filepath.Dir(ioPickerDir); parent != ioPickerDir {
+						ioPickerDir = parent
+						ioPickerName = ""
+						ioPickerError = ""
+					}
+				}
+				Filler(1)
+				const inW float32 = 240
+				inCfg := TextInputConfigFromAttrs(DefaultTextInputAttrs())
+				inCfg.FontSize = 13
+				inCfg.MinWidth = 72
+				inCfg.NoAutoFocus = true
+				inCfg.TextColor = Th.TextPrimary
+				inCfg.CaretColor = Th.TextPrimary
+				inCfg.Padding = Vec4{4, 4, 4, 4} // 与下方 PadVec 完全一致，保证文本垂直居中
+				inBoxH := inCfg.FontSize + inCfg.Padding[1] + inCfg.Padding[3]
+				Container(Attrs(FixWidth(inW), FixHeight(inBoxH), Focusable, Corners(6),
+					BackgroundVec(Th.PanelBg), BorderWidth(1), BorderColorVec(Th.PanelBorder),
+					PadVec(inCfg.Padding), Clip), func() {
+					if IsHovered() {
+						ModAttrs(BorderWidth(2), BorderColorVec(Th.FieldHoverBorder))
+					}
+					st := ProcessTextInput(&ioPickerName, inCfg)
+					if st.HasFocus {
+						ModAttrs(BorderColorVec(Th.FieldHoverBorder))
+					}
+					DrawTextInputPlain(st, inCfg)
+				})
+			})
+			// 文件列表（可滚动；Grow+MaxHeight 钳定视口，ScrollBars 才有效）。
+			// File list (scrollable; Grow + MaxHeight clamp the viewport so ScrollBars work).
+			Container(Attrs(Expand, Grow(1), MaxHeight(boxH-220), Pad2(4, 0), Gap(2),
+				BackgroundVec(Th.RowBgA), Corners(4), Clip), func() {
+				ScrollOnInput()
+				ScrollBars()
+				for _, e := range ioPickerList(ioPickerDir) {
+					entry := e // 捕获循环变量，供点击回调使用
+					label := e.name
+					if e.isDir {
+						label += "/"
+					}
+					Container(Attrs(Row, Expand, CrossAlign(AlignMiddle), Pad2(4, 8), Gap(8),
+						BackgroundVec(Th.PanelBg), NoClip), func() {
+						if IsHovered() {
+							ModAttrs(BackgroundVec(Th.RowHoverBg))
+						}
+						if IsClicked() {
+							if entry.isDir {
+								ioPickerDir = filepath.Join(ioPickerDir, entry.name)
+								ioPickerName = ""
+								ioPickerError = ""
+							} else {
+								ioPickerName = entry.name
+							}
+						}
+						Label(label)
+					})
+				}
+			})
+			// 错误提示（若有）。
+			// Error hint (when present).
+			if ioPickerError != "" {
+				Label(ioPickerError, TextColorVec(Th.StatusError))
+			}
+			// 底部按钮：取消（左）、确认（右，文案随模式：打开/保存）。
+			// Bottom buttons: cancel (left), confirm (right; label follows mode: Open/Save).
+			confirmLabel := T("io_open")
+			if ioPickerKind == "export" {
+				confirmLabel = T("io_save")
+			}
+			Container(Attrs(Row, Expand), func() {
+				Filler(1)
+				if btn(T("io_cancel")) {
+					ioPickerCancel()
+				}
+				if btn(confirmLabel) {
+					ioPickerConfirm()
+				}
+			})
+		})
+	})
+}

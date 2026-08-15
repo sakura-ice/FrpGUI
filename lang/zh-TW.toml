@@ -110,3 +110,15 @@ log_saved = "已儲存配置：%s"
 log_cfg_err = "配置載入錯誤：%s"
 log_copy = "複製"
 log_copied = "已複製日誌到剪貼簿"
+
+log_prefs_corrupt = "設定檔損毀，已使用預設值：%s"
+
+font_rescan = "重新掃描字型"
+
+io_up = "上一級"
+io_open = "開啟"
+io_save = "儲存"
+io_cancel = "取消"
+io_error_empty = "請輸入檔名"
+io_error_notfound = "檔案不存在"
+io_error_read = "無法讀取目錄：%s"

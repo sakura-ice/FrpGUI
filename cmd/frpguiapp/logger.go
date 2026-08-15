@@ -14,15 +14,17 @@
 //     Leveled: DEBUG<INFO<WARN<ERROR; entries below the configured level are filtered.
 //     Raw output of external processes (frpc) uses Record to bypass filtering and is always
 //     persisted.
-//   - 按天分目录：<logsDir>/<YYYY-MM-DD>/{app,frpc}.log；跨零点自动新建当日目录与文件。
-//     Day-partitioned: <logsDir>/<YYYY-MM-DD>/{app,frpc}.log, auto rollover at midnight.
+//   - 按月分目录、按天分文件：<logsDir>/<YYYY-MM>/{app,frpc}-<YYYY-MM-DD>.log；跨零点自动
+//     新建当日文件、跨月自动新建当月目录。启动时清理超过保留时长的旧目录，避免无限堆积。
+//     Month-partitioned, day-file: <logsDir>/<YYYY-MM>/{app,frpc}-<YYYY-MM-DD>.log, auto
+//     rollover at midnight (new day file) / month boundary (new month folder). Stale folders
+//     older than the retention window are pruned at startup to bound disk usage.
 //   - 两个实例：appFileLog（程序自身）/ frpcFileLog（frpc 子进程输出），互不干扰。
 //     Two instances: appFileLog (the app itself) / frpcFileLog (frpc subprocess output).
 package main
 
 import (
 	"bufio"
-	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -100,8 +102,6 @@ type FileLogger struct {
 	once  sync.Once
 	mu    sync.RWMutex // 保护 level（允许运行时调整级别）/ guards level (runtime-adjustable)
 	level LogLevel
-	wmu   sync.Mutex // 保护写缓冲（frpc 的 stdout/stderr 并发 Write）/ guards write buffer
-	wbuf  []byte
 	drops uint64 // 因通道满而丢弃的条目数（仅统计，关闭时写入 stderr 诊断）
 }
 
@@ -141,14 +141,19 @@ func (l *FileLogger) run() {
 	defer l.wg.Done()
 	var f *os.File
 	var bw *bufio.Writer
-	var curDate string
+	var curMonth, curDay string
 
-	// openFor 确保当前日期的文件已打开；跨日则切换目录与文件。失败时回退到 stderr。
-	// openFor ensures the file for the current date is open, rolling over at midnight; on
-	// failure it falls back to stderr.
+	// openFor 确保当前「月目录/日文件」已打开；跨天或跨月则切换目录与文件（自动轮转）。
+	// 失败时回退到 stderr。日志按「月文件夹(YYYY-MM) + 日文件(name-YYYY-MM-DD.log)」组织，
+	// 既按天切分便于排查，又避免日级目录无限堆积。
+	// openFor ensures the current "month-folder / day-file" is open, rolling over on a day or
+	// month change (automatic rotation); on failure it falls back to stderr. Logs are organized
+	// as "month folder (YYYY-MM) + day file (name-YYYY-MM-DD.log)": split per day for easy
+	// inspection while avoiding an unbounded pile of daily folders.
 	openFor := func(t time.Time) bool {
-		date := t.Format("2006-01-02")
-		if date == curDate && f != nil {
+		month := t.Format("2006-01")
+		day := t.Format("2006-01-02")
+		if month == curMonth && day == curDay && f != nil {
 			return true
 		}
 		if bw != nil {
@@ -158,21 +163,22 @@ func (l *FileLogger) run() {
 			_ = f.Sync()
 			_ = f.Close()
 		}
-		folder := filepath.Join(l.dir, date)
+		folder := filepath.Join(l.dir, month)
 		if err := os.MkdirAll(folder, 0o755); err != nil {
 			fmt.Fprintf(os.Stderr, "[%s] mkdir logs dir err: %v\n", l.name, err)
-			f, bw, curDate = nil, nil, ""
+			f, bw, curMonth, curDay = nil, nil, "", ""
 			return false
 		}
-		path := filepath.Join(folder, l.name+".log")
+		path := filepath.Join(folder, l.name+"-"+day+".log")
 		nf, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "[%s] open log err: %v\n", l.name, err)
-			f, bw, curDate = nil, nil, ""
+			f, bw, curMonth, curDay = nil, nil, "", ""
 			return false
 		}
 		f, bw = nf, bufio.NewWriter(nf)
-		curDate = date
+		curMonth = month
+		curDay = day
 		return true
 	}
 
@@ -254,28 +260,6 @@ func (l *FileLogger) Info(msg string)  { l.log(LevelInfo, msg) }
 func (l *FileLogger) Warn(msg string)  { l.log(LevelWarn, msg) }
 func (l *FileLogger) Error(msg string) { l.log(LevelError, msg) }
 
-// Write 实现 io.Writer，供 frpc 子进程的 stdout/stderr 直接接入：按行拆分
-// （保留半行直到遇见换行），每行以 Record 强制落盘（frpc 输出本身已含其自有级别，不做级别过滤）。
-// Write implements io.Writer for frpc's stdout/stderr: it splits on newlines (buffering partial
-// lines until a newline arrives) and Records each line (frpc keeps its own levels, so no filtering).
-func (l *FileLogger) Write(p []byte) (int, error) {
-	l.wmu.Lock()
-	l.wbuf = append(l.wbuf, p...)
-	for {
-		idx := bytes.IndexByte(l.wbuf, '\n')
-		if idx < 0 {
-			break
-		}
-		line := strings.TrimRight(string(l.wbuf[:idx]), "\r")
-		l.wbuf = l.wbuf[idx+1:]
-		if line != "" {
-			l.Record(line)
-		}
-	}
-	l.wmu.Unlock()
-	return len(p), nil
-}
-
 // Close 优雅关闭：排空并 flush 所有待写日志后返回（幂等）。
 // Close shuts down gracefully: drains and flushes all pending entries, then returns (idempotent).
 func (l *FileLogger) Close() {
@@ -316,6 +300,54 @@ func logsDir() string {
 	return filepath.Join(dir, "FrpGUI", "logs")
 }
 
+// logRetentionMonths 日志保留月数：超过该时长的「YYYY-MM」月度目录（含遗留的「YYYY-MM-DD」
+// 日级目录）在启动时清理，防止日志无限堆积撑满磁盘。
+// logRetentionMonths is how many months of logs to keep; folders older than this window are
+// pruned at startup so logs can't grow without bound and fill the disk.
+const logRetentionMonths = 3
+
+// pruneOldLogs 删除 logsDir 下早于保留时长的日志目录。兼容新旧两种目录名：
+//   - 新格式「YYYY-MM」（月度目录，长度 7）
+//   - 旧格式「YYYY-MM-DD」（日级目录，长度 10，历史版本遗留）
+//
+// 仅删除能解析为合法日期的目录，其它文件/目录（如正在写入的当月目录）不受影响。
+// pruneOldLogs removes log folders under logsDir older than the retention window. It accepts
+// both naming schemes: new "YYYY-MM" (monthly, len 7) and legacy "YYYY-MM-DD" (daily, len 10).
+// Only directories whose names parse as valid dates are touched; everything else is left alone.
+func pruneOldLogs(dir string, retainMonths int) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	cutoff := time.Now().AddDate(0, -retainMonths, 0)
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		var t time.Time
+		var ok bool
+		switch len(name) {
+		case 7:
+			if m, err := time.Parse("2006-01", name); err == nil {
+				t, ok = m, true
+			}
+		case 10:
+			if d, err := time.Parse("2006-01-02", name); err == nil {
+				t, ok = d, true
+			}
+		}
+		if !ok {
+			continue
+		}
+		if t.Before(cutoff) {
+			if err := os.RemoveAll(filepath.Join(dir, name)); err != nil {
+				fmt.Fprintf(os.Stderr, "prune old log dir %s err: %v\n", name, err)
+			}
+		}
+	}
+}
+
 // initLogging 初始化两个全局日志器（在 main 中、任何 pushAppLog 之前调用）。
 // initLogging initializes the two global loggers (call from main, before any pushAppLog).
 func initLogging(level LogLevel) {
@@ -323,6 +355,7 @@ func initLogging(level LogLevel) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		fmt.Fprintf(os.Stderr, "create logs dir err: %v\n", err)
 	}
+	pruneOldLogs(dir, logRetentionMonths)
 	appFileLog = NewFileLogger("app", dir, level)
 	frpcFileLog = NewFileLogger("frpc", dir, level)
 	logAppInfo("日志系统已初始化 / logging initialized, level=" + level.String() + ", dir=" + dir)

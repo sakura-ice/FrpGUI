@@ -33,6 +33,15 @@ var iconPNG []byte
 const configPath = "frpc.toml"
 
 func main() {
+	// 单实例锁：先于一切初始化获取。若已被另一实例持有，则激活已有窗口并退出，
+	// 避免多开争写同一 frpc.toml/settings.json（截断损坏）与双 frpc 冲突。
+	// Single-instance lock: acquire before any init. If another instance holds it, activate
+	// the existing window and exit, preventing multi-open from racing on the same files.
+	if !acquireSingleInstance() {
+		activateExistingInstance()
+		return
+	}
+
 	// 初始化并读取用户偏好（语言 + 字体）：优先用持久化选择，否则按操作系统区域推断默认语言。
 	// Init and read user prefs (language + font): prefer the persisted choice, else infer the
 	// default language from the OS locale.
@@ -81,6 +90,10 @@ func main() {
 	if appFontFamily == "" {
 		appFontFamily = defaultFontFamily()
 	}
+	// 启动时扫描一次系统字体并缓存，之后字体弹窗只读取缓存，不再每帧全量扫描。
+	// Scan system fonts once at startup and cache them; the font picker then reads the cache
+	// instead of re-scanning every frame.
+	scanFontFamilies()
 
 	cfg, loaded, err := LoadConfig(configPath)
 	appState.cfg = cfg
@@ -110,5 +123,17 @@ func main() {
 	// while stopped → quit directly). Call before Run; the tray goroutine polls for
 	// the main window handle then subclasses.
 	initTray()
+	// 退出清理：无论走哪条退出路径（Windows 托盘退出、非 Windows 关窗即退出、或异常），
+	// 都在 Run 返回后兜底——先停掉 frpc 子进程（避免成为孤儿进程继续占用端口/连接），
+	// 再优雅关闭日志器（排空并落盘所有待写条目）。Stop/shutdownLogging 均幂等，与托盘退出
+	// 分支的调用互不冲突。
+	// Exit cleanup: on every exit path (Windows tray quit, non-Windows close-to-quit, or a
+	// crash), after Run returns we stop the frpc child (so it can't orphan and keep holding
+	// ports/connections) and gracefully close the loggers (drain + flush pending entries).
+	// Both are idempotent and coexist with the tray-quit branch's own calls.
+	defer func() {
+		_ = frpc.Stop()
+		shutdownLogging()
+	}()
 	app.Run(RootView)
 }

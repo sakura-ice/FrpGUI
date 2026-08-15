@@ -6,43 +6,34 @@
 package main
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
-
-	"github.com/sqweek/dialog"
 )
 
-// triggerImport 在后台弹出导入配置文件选择器，结果经 ioCh 回传主线程。
-// triggerImport opens the import config file picker on a background goroutine; the result
-// is sent back to the main thread via ioCh.
+// errCancelled 表示文件选择被用户取消（替代原 sqweek/dialog.ErrCancelled）。
+// errCancelled marks a user-cancelled file selection (replaces the old sqweek/dialog.ErrCancelled).
+var errCancelled = errors.New("cancelled")
+
+// triggerImport 标记需要在主线程打开导入配置文件选择器；实际弹窗由 RootView 在
+// 主线程打开（自绘 IMGUI 弹窗，运行于主线程，且已无 cgo 依赖）。
+// triggerImport flags that the import file picker should open on the main thread; the actual
+// popup is opened by RootView on the main thread (a self-drawn IMGUI popup, no cgo dependency).
 func triggerImport() {
-	go func() {
-		path, err := dialog.File().
-			Title(T("dlg_import_title")).
-			Filter("TOML 配置文件", "toml").
-			Load()
-		ioCh <- ioResult{kind: "import", path: path, err: err}
-	}()
+	pendingIO = "import"
 }
 
-// triggerExport 在后台弹出导出配置文件选择器，结果经 ioCh 回传主线程。
-// triggerExport opens the export config file picker on a background goroutine; the result
-// is sent back to the main thread via ioCh.
+// triggerExport 标记需要在主线程打开导出配置文件选择器。
+// triggerExport flags that the export file picker should open on the main thread.
 func triggerExport() {
-	go func() {
-		path, err := dialog.File().
-			Title(T("dlg_export_title")).
-			Filter("TOML 配置文件", "toml").
-			Save()
-		ioCh <- ioResult{kind: "export", path: path, err: err}
-	}()
+	pendingIO = "export"
 }
 
 // handleIO 在主线程应用一次文件选择结果（导入或导出）。
 // handleIO applies one file-selection result (import or export) on the main thread.
 func handleIO(r ioResult) {
 	if r.err != nil {
-		if r.err == dialog.ErrCancelled {
+		if r.err == errCancelled {
 			return
 		}
 		pushAppLogErr(Tf("log_op_failed", r.err.Error()))
@@ -57,8 +48,8 @@ func handleIO(r ioResult) {
 		}
 		appState.cfg = cfg
 		appState.serverPortBuf = portDisplay(cfg.ServerPort)
-		appState.selected = nil
-		appState.edit.ptr = nil
+		appState.selected = -1
+		appState.edit.idx = -1
 		appState.loaded = true
 		appState.cfgName = filepath.Base(r.path)
 		pushAppLog(Tf("log_imported", r.path))
@@ -87,30 +78,27 @@ func startFrpc() {
 }
 
 // addProxy 追加一条默认代理并立即选中。
-// addProxy appends a default proxy and selects it immediately.
+// addProxy appends a default proxy and selects it immediately (by index).
 func addProxy() {
 	appState.cfg.Proxies = append(appState.cfg.Proxies, Proxy{
 		Name:    "new_proxy",
 		Type:    "tcp",
 		LocalIP: "127.0.0.1",
 	})
-	appState.selected = &appState.cfg.Proxies[len(appState.cfg.Proxies)-1]
+	appState.selected = len(appState.cfg.Proxies) - 1
 }
 
-// removeSelected 删除当前选中的代理规则。
-// removeSelected deletes the currently selected proxy rule.
+// removeSelected 删除当前选中的代理规则（按索引定位，避免指针悬空）。
+// removeSelected deletes the currently selected proxy rule, located by index to avoid
+// stale pointers after the slice is resized.
 func removeSelected() {
-	if appState.selected == nil {
+	i := appState.selected
+	if i < 0 || i >= len(appState.cfg.Proxies) {
 		return
 	}
-	for i := range appState.cfg.Proxies {
-		if &appState.cfg.Proxies[i] == appState.selected {
-			appState.cfg.Proxies = append(appState.cfg.Proxies[:i], appState.cfg.Proxies[i+1:]...)
-			appState.selected = nil
-			appState.edit.ptr = nil
-			return
-		}
-	}
+	appState.cfg.Proxies = append(appState.cfg.Proxies[:i], appState.cfg.Proxies[i+1:]...)
+	appState.selected = -1
+	appState.edit.idx = -1
 }
 
 // saveNow 保存配置到 frpc.toml 并更新状态栏。

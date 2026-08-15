@@ -92,3 +92,15 @@ log_saved = "設定を保存しました: %s"
 log_cfg_err = "設定読み込みエラー: %s"
 log_copy = "コピー"
 log_copied = "ログをクリップボードにコピーしました"
+
+log_prefs_corrupt = "Settings file corrupt, using defaults: %s"
+
+font_rescan = "Rescan Fonts"
+
+io_up = "親フォルダへ"
+io_open = "開く"
+io_save = "保存"
+io_cancel = "キャンセル"
+io_error_empty = "ファイル名を入力してください"
+io_error_notfound = "ファイルが存在しません"
+io_error_read = "ディレクトリを読み込めません: %s"

@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"sync/atomic"
 
 	shirei "go.hasen.dev/shirei"
 )
@@ -25,9 +26,10 @@ const logCap = 1000
 // FrpcManager 管理后台 frpc 子进程并采集其输出日志。
 // FrpcManager manages the background frpc subprocess and collects its output logs.
 type FrpcManager struct {
-	mu      sync.Mutex
-	cmd     *exec.Cmd
-	running bool
+	mu       sync.Mutex
+	starting int32 // 原子标志：保证 Start 串行化，消除 check-then-act 竞态（见 Start）/ atomic flag serializing Start to kill the check-then-act race (see Start)
+	cmd      *exec.Cmd
+	running  bool
 	statusCode   string // 状态代码：stopped / running / start-failed / conn-failed（文案经 T() 翻译） / status code, translated via T() at display time
 	statusDetail string // 错误详情（技术信息，附在状态文案之后，不翻译）/ technical error detail appended after the label (untranslated)
 	log     []string // 采集到的日志行（保留最近 logCap 条） / Collected log lines (kept at most logCap recent)
@@ -39,30 +41,40 @@ func newFrpcManager() *FrpcManager {
 	return &FrpcManager{statusCode: "stopped"}
 }
 
-// findFrpc 定位 frpc 可执行文件：优先程序同目录，其次一层子目录（兼容解压到 frp_xxx 文件夹的场景），最后回退 PATH。
-// findFrpc locates the frpc executable: first the program's own directory, then one level of
-// subdirectories (for the frp_xxx extracted folder case), finally fall back to PATH.
+// findFrpc 定位 frpc 可执行文件：优先程序所在目录，其次其一层子目录（兼容解压到 frp_xxx
+// 文件夹的场景），最后回退 PATH。注意：搜索根取「程序所在目录」而非当前工作目录——从 GUI /
+// 启动器（.app、桌面快捷方式）打开时 CWD 往往不是程序目录，依赖 CWD 会让 frpc 找不到。
+// findFrpc locates the frpc executable: first the executable's own directory, then one level of
+// its subdirectories (for the frp_xxx extracted-folder case), finally fall back to PATH. NOTE:
+// the search root is the executable's directory, not the current working directory — when
+// launched from a GUI/launcher (.app, desktop shortcut) the CWD is usually not the program
+// directory, so relying on it would make frpc unfindable.
 func findFrpc() (string, error) {
 	name := "frpc"
 	if runtime.GOOS == "windows" {
 		name = "frpc.exe"
 	}
-	// 候选搜索位置：当前目录 + 所有直接子目录 + PATH
-	// Candidate search locations: current dir + all direct subdirs + PATH
-	candidates := []string{name}
-	if entries, err := os.ReadDir("."); err == nil {
-		for _, e := range entries {
-			if e.IsDir() {
-				candidates = append(candidates, filepath.Join(e.Name(), name))
+	// 候选搜索位置：程序目录 + 其所有直接子目录 + PATH。
+	// Candidate search locations: program dir + all its direct subdirs + PATH.
+	var candidates []string
+	if exe, err := os.Executable(); err == nil {
+		exeDir := filepath.Dir(exe)
+		candidates = append(candidates, filepath.Join(exeDir, name))
+		if entries, err := os.ReadDir(exeDir); err == nil {
+			for _, e := range entries {
+				if e.IsDir() {
+					candidates = append(candidates, filepath.Join(exeDir, e.Name(), name))
+				}
 			}
 		}
 	}
+	candidates = append(candidates, name) // 兜底：当前目录 / PATH 中的裸文件名
 	for _, c := range candidates {
 		if _, err := os.Stat(c); err == nil {
 			return c, nil
 		}
 	}
-	if p, err := exec.LookPath("frpc"); err == nil {
+	if p, err := exec.LookPath(name); err == nil {
 		return p, nil
 	}
 	return "", fmt.Errorf("未找到 frpc 可执行文件（请放在程序目录或子目录，或加入 PATH）")
@@ -70,7 +82,19 @@ func findFrpc() (string, error) {
 
 // Start 启动 frpc 子进程，使用 configPath 指定的配置文件。
 // Start launches the frpc subprocess using the config file at configPath.
+//
+// 并发安全：先用原子 CAS 抢占 starting 标志，保证任意时刻至多一个 Start 在「检查→置位」
+// 的整个窗口内独占推进，从根本上消除旧的 check-then-act 竞态（两次并发 Start 曾各起一个
+// frpc、后者覆盖 m.cmd、前者沦为孤儿进程）。CAS 失败后恢复标志并由调用方决定如何处理。
+// Concurrency: an atomic CAS on starting serializes Start so at most one Start advances through
+// the whole check→set window, eliminating the old check-then-act race (two concurrent Starts
+// used to spawn two frpc processes, the latter overwriting m.cmd and orphaning the former).
 func (m *FrpcManager) Start(configPath string) error {
+	if !atomic.CompareAndSwapInt32(&m.starting, 0, 1) {
+		return fmt.Errorf("frpc 正在启动或已在运行")
+	}
+	defer atomic.StoreInt32(&m.starting, 0)
+
 	m.mu.Lock()
 	if m.running {
 		m.mu.Unlock()
@@ -151,7 +175,10 @@ func (m *FrpcManager) Stop() error {
 	if !running || cmd == nil || cmd.Process == nil {
 		return fmt.Errorf("frpc 未运行")
 	}
-	if err := cmd.Process.Kill(); err != nil {
+	// 优先优雅退出（SIGTERM / 平台等价方式），失败再强杀；具体策略见 stop_{windows,other}.go。
+	// Prefer a graceful stop (SIGTERM / platform equivalent), falling back to a hard kill;
+	// the strategy lives in stop_{windows,other}.go.
+	if err := stopProcess(cmd); err != nil {
 		return err
 	}
 	m.appendLog("已发送停止信号")
@@ -172,6 +199,7 @@ func (m *FrpcManager) appendLog(line string) {
 		m.log = m.log[len(m.log)-logCap:]
 	}
 	m.mu.Unlock()
+	bumpLog() // 通知 LogPanel 日志已变更，按需重建 / signal LogPanel to rebuild on demand
 	// 同时落入 frpc 文件日志（始终记录，不受程序日志级别过滤影响）。
 	// Also persist to the frpc file log (always recorded, independent of the app's level filter).
 	if frpcFileLog != nil {

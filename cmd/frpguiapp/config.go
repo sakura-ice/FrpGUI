@@ -9,6 +9,7 @@ package main
 
 import (
 	"os"
+	"path/filepath"
 	"strconv"
 
 	toml "github.com/pelletier/go-toml/v2"
@@ -82,7 +83,54 @@ func SaveConfig(path string, cfg Config) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, data, 0644)
+	// 原子写：先写临时文件再 rename，避免写到一半被杀（崩溃/任务管理器/断电）导致
+	// frpc.toml 被截断、下次启动解析失败、配置丢失。权限 0600 与 settings.json 一致，
+	// 降低同机其它用户读取其中明文 token 的风险。
+	// Atomic write: temp file + rename, so a kill mid-write can't truncate frpc.toml and
+	// lose the config on next startup. Mode 0600 (matching settings.json) limits who can
+	// read the plaintext token on a shared machine.
+	return atomicWriteFile(path, data, 0o600)
+}
+
+// atomicWriteFile 先把数据写入同目录临时文件，fsync，再以 rename 原子替换目标。
+// rename 在同文件系统上是原子的，因此调用方永远读到完整的旧文件或完整的新文件，
+// 不会读到半截。临时文件以目标名为前缀（便于辨识与清理），rename 失败则删除临时文件。
+// atomicWriteFile writes to a temp file in the same dir, fsyncs, then renames it over the
+// target. rename is atomic on the same filesystem, so callers never see a half-written file.
+// The temp file is prefixed with the target name (easy to spot/clean up); on rename failure
+// the temp is removed.
+func atomicWriteFile(path string, data []byte, perm os.FileMode) error {
+	dir := filepath.Dir(path)
+	tmp, err := os.CreateTemp(dir, filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	// 任一失败路径都要清理临时文件 / clean up the temp on any failure path
+	cleanup := func(orig error) error {
+		tmp.Close()
+		os.Remove(tmpName)
+		return orig
+	}
+	if _, err := tmp.Write(data); err != nil {
+		return cleanup(err)
+	}
+	if err := tmp.Sync(); err != nil {
+		return cleanup(err)
+	}
+	if err := tmp.Close(); err != nil {
+		os.Remove(tmpName)
+		return err
+	}
+	if err := os.Chmod(tmpName, perm); err != nil {
+		os.Remove(tmpName)
+		return err
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		os.Remove(tmpName)
+		return err
+	}
+	return nil
 }
 
 // portString 把整型端口转为输入框用的字符串，集中处理避免散落 strconv。

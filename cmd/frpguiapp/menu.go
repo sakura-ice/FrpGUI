@@ -256,14 +256,15 @@ func aboutPopup() {
 }
 
 // fontPickerPopup 渲染「选择字体」模态弹窗：暗色遮罩 + 居中卡片，列出系统全部字体族
-// （availableFontFamilies 经 Shirei 系统字体扫描动态枚举，跨平台且完整）。列表可滚动，
-// 每项用当前 UI 字体渲染名字（不逐一用自身字体解析，避免首开卡顿）；「系统默认」项恢复
+// （availableFontFamilies 读取启动时缓存的列表，跨平台且完整；如需刷新可点底部「刷新字体列表」）。
+// 列表可滚动，每项用当前 UI 字体渲染名字（不逐一用自身字体解析，避免首开卡顿）；「系统默认」项恢复
 // Shirei 默认回退链；当前字体标「（当前）」。点击任意项即热载入并关闭弹窗。
 // fontPickerPopup renders the font-picker modal: a dim backdrop plus a centered card listing
-// every system font family (availableFontFamilies, enumerated via Shirei's system-font scan —
-// cross-platform and complete). The list scrolls; each row renders its name in the current UI
-// font (not its own, to avoid parsing every font on open); "System Default" restores Shirei's
-// chain; the active font is marked "(current)". Clicking a row hot-reloads and closes.
+// every system font family (availableFontFamilies reads the list cached at startup — complete
+// and cross-platform; click "Rescan Fonts" at the bottom to refresh). The list scrolls; each
+// row renders its name in the current UI font (not its own, to avoid parsing every font on
+// open); "System Default" restores Shirei's chain; the active font is marked "(current)".
+// Clicking a row hot-reloads and closes.
 func fontPickerPopup() {
 	if !_fontPickerOpen {
 		return
@@ -319,14 +320,20 @@ func fontPickerPopup() {
 					fontRow(fam, fam)
 				}
 			})
-			// 底部：关闭按钮钉到右下。
-			// Bottom: close button pinned bottom-right.
-			Container(Attrs(Row, Expand), func() {
-				Filler(1)
-				if btn(T("about_close")) {
-					_fontPickerOpen = false
-				}
-			})
+		// 底部：左侧「刷新字体列表」按需重新扫描系统字体（启动已扫一次，平时只读缓存）；
+		// 右侧关闭按钮钉到右下。
+		// Bottom: a "Rescan Fonts" button on the left re-scans system fonts on demand (startup
+		// already scanned once, the picker normally just reads the cache); the close button is
+		// pinned bottom-right.
+		Container(Attrs(Row, Expand), func() {
+			if btn(T("font_rescan")) {
+				scanFontFamilies()
+			}
+			Filler(1)
+			if btn(T("about_close")) {
+				_fontPickerOpen = false
+			}
+		})
 		})
 	})
 }

@@ -93,3 +93,15 @@ log_saved = "Configuración guardada: %s"
 log_cfg_err = "Error al cargar la configuración: %s"
 log_copy = "Copiar"
 log_copied = "Registro copiado al portapapeles"
+
+log_prefs_corrupt = "Settings file corrupt, using defaults: %s"
+
+font_rescan = "Rescan Fonts"
+
+io_up = "Up"
+io_open = "Open"
+io_save = "Save"
+io_cancel = "Cancel"
+io_error_empty = "Please enter a file name"
+io_error_notfound = "File does not exist"
+io_error_read = "Failed to read directory: %s"

@@ -92,3 +92,15 @@ log_saved = "설정 저장됨: %s"
 log_cfg_err = "설정 로드 오류: %s"
 log_copy = "복사"
 log_copied = "로그를 클립보드에 복사했습니다"
+
+log_prefs_corrupt = "Settings file corrupt, using defaults: %s"
+
+font_rescan = "Rescan Fonts"
+
+io_up = "상위 폴더"
+io_open = "열기"
+io_save = "저장"
+io_cancel = "취소"
+io_error_empty = "파일 이름을 입력하세요"
+io_error_notfound = "파일이 존재하지 않습니다"
+io_error_read = "디렉터리를 읽을 수 없습니다: %s"
