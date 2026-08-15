@@ -1,0 +1,8 @@
+# 蓝色主题。以蓝色作为强调与交互色；浅色=马卡龙淡蓝，深色=深蓝。
+# Blue theme. Blue as the accent/interaction color; light = macaron pastel blue, dark = deep blue.
+theme_name = "蓝色 Blue"
+hue = 212
+sat = 70
+light_tint = 10
+dark_tint = 22
+dark_accent_l = 62

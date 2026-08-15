@@ -16,49 +16,44 @@ import (
 // Button clipping the first CJK glyph (e.g. "导") under tight text measurement. Same usage
 // as Button: if btn("label") { action }.
 // 统一的中性灰按钮配色，替代 Shirei 默认的蓝钢色 ButtonAccent：
-// 常态中灰、悬停加深（不再发白），文字取对比色。
-// Unified neutral-gray button palette replacing Shirei's default blue-steel ButtonAccent:
-// medium gray at rest, darkened on hover (no longer whitens); text uses the contrasting color.
-var (
-	btnBg      = Vec4{0, 0, 87, 1} // 常态灰 / normal gray
-	btnBgHover = Vec4{0, 0, 75, 1} // 悬停加深 / darker on hover
-	btnText    = Vec4{0, 0, 15, 1} // 按钮文字深色（中灰底上白字看不清）/ dark button text (white on mid-gray is unreadable)
-)
-
+// 常态中灰、悬停加深（不再发白），文字取对比色。颜色来自当前主题的语义角色（Th.*），
+// 切换主题后下一帧自动生效（热重载）。
+// Unified neutral button palette replacing Shirei's default blue-steel ButtonAccent:
+// medium gray at rest, darkened on hover (no longer whitens); text uses the contrasting
+// color. Colors come from the active theme's semantic roles (Th.*), so they hot-reload next
+// frame when the theme changes.
 func btn(label string) bool {
 	clicked := false
 	Container(Attrs(Row, CrossMid, Gap(2), Pad2(6, 14), Corners(4),
-		BackgroundVec(btnBg), BorderColorVec(btnBg), BorderWidth(1), NoClip), func() {
+		BackgroundVec(Th.ButtonBg), BorderColorVec(Th.ButtonBg), BorderWidth(1), NoClip), func() {
 		st := ProcessButtonEvents(false)
 		if st.Hovered {
-			ModAttrs(BackgroundVec(btnBgHover))
+			ModAttrs(BackgroundVec(Th.ButtonBgHover))
 		}
-		Label(label, TextColorVec(btnText))
+		Label(label, TextColorVec(Th.ButtonText))
 		clicked = st.Clicked
 	})
 	return clicked
 }
 
 // smallToggleButton 渲染一个窄小的方块切换按钮（用于左栏折叠/展开）：
-// 固定 16×20、小字号三角符号，避免符号被裁切；左右内边距 2px、无圆角；
-// onClick 在点击完成时回调。
+// 不固定宽高、纯靠内容 + 内边距撑开；左右内边距 5（竖向 20、横向 5，Pad2 顺序为
+// (竖向, 横向)），竖向大留白使按钮成为约 52px 高、约 20px 宽、易于点按的竖块。
+// 颜色来自主题的按钮语义角色（Th.*），随主题热重载。
 // smallToggleButton renders a narrow square toggle button (for sidebar collapse/expand):
-// fixed 16×20 with a small-font triangle glyph so the symbol isn't clipped; 2px horizontal
-// padding, no rounded corners; onClick fires on completed click.
+// no fixed size, sized purely by content + padding; horizontal padding 5, vertical 20
+// (Pad2 order is (vertical, horizontal)). Colors come from the theme's button roles (Th.*),
+// hot-reloaded with the theme.
 func smallToggleButton(glyph string, onClick func()) {
-	// 不固定宽高：按钮纯靠内容 + 内边距撑开。左右内边距 3（竖向 20、横向 3，Pad2 顺序为
-	// (竖向, 横向)），竖向大留白使按钮成为约 52px 高、约 20px 宽、易于点按的竖块。
-	// No fixed size: the button is sized purely by content + padding. Horizontal padding 3,
-	// vertical 20 (Pad2 order is (vertical, horizontal)), giving a tall, easy-to-tap block.
 	Container(Attrs(Row, CrossMid, Pad2(20, 5),
-		BackgroundVec(btnBg), BorderColorVec(btnBg), BorderWidth(1), NoClip), func() {
+		BackgroundVec(Th.ButtonBg), BorderColorVec(Th.ButtonBg), BorderWidth(1), NoClip), func() {
 		st := ProcessButtonEvents(false)
 		if st.Hovered {
-			ModAttrs(BackgroundVec(btnBgHover))
+			ModAttrs(BackgroundVec(Th.ButtonBgHover))
 		}
-		// 小字号三角，确保在 16px 宽的按钮内完整显示、不被裁切。
-		// Small font so the triangle fits fully inside the 16px-wide button without clipping.
-		Label(glyph, TextColorVec(btnText), FontSize(12))
+		// 小字号三角，确保在窄按钮内完整显示、不被裁切。
+		// Small font so the triangle fits fully inside the narrow button without clipping.
+		Label(glyph, TextColorVec(Th.ButtonText), FontSize(12))
 		if st.Clicked && onClick != nil {
 			onClick()
 		}
@@ -97,31 +92,52 @@ func field(label string, buf *string) {
 		const (
 			labelW   float32 = 110 // 标签列固定宽 / fixed label column width
 			gapW     float32 = 8   // 标签与输入框之间的间距 / gap between label and input
-			inPadW   float32 = 4   // 输入框容器左右内边距 2*2 / input wrapper L/R padding
+			inPadW   float32 = 8   // 输入框容器左右内边距 4*2 / input wrapper L/R padding
 			sidePadW float32 = 40  // 左栏 10*2 + 面板 10*2 内边距 / sidebar+panel padding
 		)
 		inW := sideBarWidth - sidePadW - labelW - gapW - inPadW
 		if inW < 72 {
 			inW = 72 // 不低于 Shirei 文本框下限，避免内容被压没 / floor at the text box minimum
 		}
-		// 输入框容器：固定宽度（随左栏计算）+ 悬停外圈边框；NoAutoFocus 避免启动即抢占焦点。
-		// Input wrapper: fixed (sidebar-derived) width + a hover ring; NoAutoFocus avoids
-		// stealing focus on startup.
-		Container(Attrs(FixWidth(inW), Corners(6), Pad(2), Background(0, 0, 100, 1)), func() {
+		// 输入框容器：主题化面板（深色=深底白字 / 浅色=白底黑字）+ 悬停外圈边框；
+		// NoAutoFocus 避免启动即抢占焦点。Shirei 的 TextInputExt 自带与主题无关的白色面板，
+		// 故此处用底层 ProcessTextInput + DrawTextInputPlain 复刻其外观，仅把面板底色与文字/
+		// 光标色改为跟随主题（否则深色模式下输入框仍是白底，与整体不协调）。
+		// Input container: a themed panel (dark bg + white text in dark mode, white bg +
+		// black text in light) plus a hover ring; NoAutoFocus avoids stealing focus on
+		// startup. Shirei's TextInputExt paints a theme-independent white face, so we
+		// re-create its look with the low-level ProcessTextInput + DrawTextInputPlain and
+		// only swap the face/text/caret colors to follow the theme (otherwise inputs stay
+		// white in dark mode, clashing with the rest).
+		// 输入框尺寸契约（与 Shirei 原生 TextInputExt 一致，保证文本垂直居中）：
+		// 容器 Padding 必须与 cfg.Padding 完全相同，且容器高度 = 单行字高 + 上下内边距。
+		// 这样内容区高度恰等于文本视口高度 availH，文本 top-align 即精确居中；若容器过高
+		// （如固定 26）而文本仅 13 高，文本就会偏上。ProcessTextInput 不创建子元素撑开尺寸，
+		// 因此高度必须显式给定，否则塌缩成「一条缝」。
+		// Input-sizing contract (matches Shirei's TextInputExt for vertical centering):
+		// the container's Padding must equal cfg.Padding exactly, and the container height
+		// must be glyph height + v-padding, so the content box equals the text viewport
+		// (availH) and top-aligned text is centered. ProcessTextInput creates no child to
+		// grow the box, so the height must be explicit or it collapses to a sliver.
+		inCfg := TextInputConfigFromAttrs(DefaultTextInputAttrs())
+		inCfg.FontSize = 13
+		inCfg.MinWidth = 72
+		inCfg.NoAutoFocus = true
+		inCfg.TextColor = Th.TextPrimary   // 文字色跟随主题（占位符由此降透明度派生）
+		inCfg.CaretColor = Th.TextPrimary  // 光标色同向
+		inCfg.Padding = Vec4{4, 4, 4, 4}   // 四边内边距；下方 PadVec 必须与之完全一致
+		inBoxH := inCfg.FontSize + inCfg.Padding[1] + inCfg.Padding[3] // lineHeight + 上下内边距
+		Container(Attrs(FixWidth(inW), FixHeight(inBoxH), Focusable, Corners(6),
+			BackgroundVec(Th.PanelBg), BorderWidth(1), BorderColorVec(Th.PanelBorder),
+			PadVec(inCfg.Padding), Clip), func() {
 			if IsHovered() {
-				ModAttrs(BorderWidth(2), BorderColor(0, 0, 0, 0.35)) // 悬停外圈边框 / hover: outer ring
+				ModAttrs(BorderWidth(2), BorderColorVec(Th.FieldHoverBorder)) // 悬停外圈边框 / hover: outer ring
 			}
-			// 显式指定字号 13，使输入框与全局标签字号一致（Shirei 输入框默认 12，不跟随 AmendTextStyle）。
-			// Set the font size explicitly to 13 so inputs match the global label size
-			// (Shirei inputs default to 12 and ignore AmendTextStyle's inherited size).
-			attrs := DefaultTextInputAttrs()
-			attrs.NoAutoFocus = true
-			attrs.FontSize = 13
-			// 显式降低最小宽度（Shirei 文本框默认约 10em≈130px 的最小宽度），与上面的 inW 下限一致。
-			// Lower the min width explicitly (Shirei's text input defaults to ~10em≈130px min),
-			// matching the inW floor above.
-			attrs.MinWidth = 72
-			TextInputExt(buf, attrs)
+			st := ProcessTextInput(buf, inCfg)
+			if st.HasFocus {
+				ModAttrs(BorderColorVec(Th.FieldHoverBorder))
+			}
+			DrawTextInputPlain(st, inCfg)
 		})
 	})
 }

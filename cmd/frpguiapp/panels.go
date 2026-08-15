@@ -52,7 +52,7 @@ func RootView() {
 	// 根容器统一指定 UI 字体，确保中文在所有控件（标签/按钮/输入框）中完整显示。
 	// Pin the UI font on the root container so CJK renders fully across all widgets
 	// (labels/buttons/inputs).
-	rootAttrs := []AttrsFn{Viewport, Background(220, 10, 97, 1)}
+	rootAttrs := []AttrsFn{Viewport, BackgroundVec(Th.RootBg)}
 	rootAttrs = append(rootAttrs, uiFontAttrs()...)
 
 	Container(Attrs(rootAttrs...), func() {
@@ -69,7 +69,7 @@ func RootView() {
 			// CrossMid: a Row's cross axis is vertical, so CrossMid centers the button
 			// vertically across the full strip height (a default Column would only center
 			// horizontally and pin the button to the top).
-			Container(Attrs(Row, FixWidth(22), Expand, Background(0, 0, 92, 1), Pad(2), CrossMid), func() {
+			Container(Attrs(Row, FixWidth(22), Expand, BackgroundVec(Th.StripBg), Pad(2), CrossMid), func() {
 					smallToggleButton("▶", func() { // 展开 / expand
 						sideBarCollapsed = false
 						RequestNextFrame()
@@ -95,10 +95,10 @@ func RootView() {
 			Container(Attrs(Row, FixWidth(22), Expand, CrossMid), func() {
 				// 拖拽热区（左侧细线，占满高度；宽度 4px）。
 				// Drag hotspot: the left thin line, full height; 4px wide.
-				Container(Attrs(FixWidth(4), Expand, Background(0, 0, 90, 1)), func() {
+				Container(Attrs(FixWidth(4), Expand, BackgroundVec(Th.DragLineBg)), func() {
 					hovered := IsHovered()
 					if hovered {
-						ModAttrs(Background(210, 60, 55, 1)) // 悬停高亮（蓝） / hover tint
+						ModAttrs(BackgroundVec(Th.DragLineHover)) // 悬停高亮（强调色） / hover tint (accent)
 					}
 						if hovered && IsClicked() {
 							// 记录抓取偏移，避免按下瞬间宽度跳到鼠标位置。
@@ -160,7 +160,7 @@ func RootView() {
 // ControlPanel 控制区：启动/停止 + 配置状态 + 导入/导出配置。
 // ControlPanel: start/stop controls + config status + import/export config.
 func ControlPanel() {
-	Container(Attrs(Gap(8), Background(0, 0, 100, 1), Pad(10), Corners(8), Expand), func() {
+	Container(Attrs(Gap(8), BackgroundVec(Th.PanelBg), Pad(10), Corners(8), Expand), func() {
 		// 第一行：运行状态（标题黑 + 内容原色，运行中变绿）靠左，启停按钮靠右。
 		// Row 1: run status (black title + current-color content, green when running) on the left,
 		// start/stop button on the right.
@@ -169,16 +169,16 @@ func ControlPanel() {
 			// Title "状态：" and content are separate controls (black + current color);
 			// content turns green while frpc is running.
 			Container(Attrs(Row, CrossMid, Gap(0)), func() {
-				Label(T("status_prefix"), TextColor(0, 0, 0, 1))
+				Label(T("status_prefix"), TextColorVec(Th.TextPrimary))
 				statusTxt := frpc.Status()
-				statusCol := [4]float32{0, 0, 35, 1} // 原色（深灰，HSL）
+				statusCol := Th.StatusIdle // 原色（深灰，HSL）
 				switch {
 				case frpc.IsRunning():
-					statusCol = [4]float32{135, 60, 40, 1} // 运行中的绿色
+					statusCol = Th.StatusRunning // 运行中的绿色
 				case frpc.StatusCode() == "start-failed" || frpc.StatusCode() == "conn-failed":
-					statusCol = [4]float32{0, 70, 45, 1} // 错误态红色（启动失败 / 连接失败）
+					statusCol = Th.StatusError // 错误态红色（启动失败 / 连接失败）
 				}
-				Label(statusTxt, TextColor(statusCol[0], statusCol[1], statusCol[2], statusCol[3]))
+				Label(statusTxt, TextColorVec(statusCol))
 			})
 			Filler(1)
 			if frpc.IsRunning() {
@@ -197,8 +197,8 @@ func ControlPanel() {
 		// import/export buttons on the right.
 		Container(Attrs(Row, Expand, CrossMid, Gap(8)), func() {
 			Container(Attrs(Row, CrossMid, Gap(0)), func() {
-				Label(T("status_loaded_title"), TextColor(0, 0, 0, 1)) // 黑色标题「已加载：」
-				Label(appState.cfgName, TextColor(0, 0, 35, 1))        // 原色内容（文件名）
+				Label(T("status_loaded_title"), TextColorVec(Th.TextPrimary)) // 标题「已加载：」
+				Label(appState.cfgName, TextColorVec(Th.TextMuted))              // 原色内容（文件名）
 			})
 			Filler(1)
 			if btn(T("menu_import")) {
@@ -215,7 +215,7 @@ func ControlPanel() {
 // ServerPanel: server configuration form.
 func ServerPanel() {
 	c := &appState.cfg
-	Container(Attrs(Gap(8), Background(0, 0, 100, 1), Pad(10), Corners(8), Expand), func() {
+	Container(Attrs(Gap(8), BackgroundVec(Th.PanelBg), Pad(10), Corners(8), Expand), func() {
 		// 标题行：左侧「服务器配置」，右侧「保存配置」按钮（与代理列表/详情的标题按钮对齐）
 		// Title row: "Server" on the left, the "Save Config" button on the right
 		// (aligned with the proxy list/details title buttons).
@@ -242,7 +242,7 @@ func ServerPanel() {
 // Height grows with the remaining left-column space (Grow); scrolls internally when there
 // are many proxies, instead of a fixed 170px.
 func ProxyListPanel() {
-	Container(Attrs(Gap(8), Background(0, 0, 100, 1), Pad(10), Corners(8), Grow(1), Expand), func() {
+	Container(Attrs(Gap(8), BackgroundVec(Th.PanelBg), Pad(10), Corners(8), Grow(1), Expand), func() {
 		Container(Attrs(Row, CrossMid, Gap(8), Expand), func() {
 			Label(T("proxy_list_title"), FontWeight(WeightBold))
 			Filler(1)
@@ -274,42 +274,41 @@ func ProxyListPanel() {
 					if IsClicked() {
 						appState.selected = p
 					}
-					if appState.selected == p {
-						ModAttrs(Background(0, 0, 30, 1)) // 选中：外层显示描边色 / selected: outer shows border color
+				if appState.selected == p {
+					ModAttrs(BackgroundVec(Th.RowSelectedBorder)) // 选中：外层显示描边色 / selected: outer shows border color
+				}
+				Container(Attrs(Row, CrossMid, Expand, Grow(1), Gap(8), Pad2(0, 8),
+					BackgroundVec(rowBg(i, p))), func() { // 内层保留斑马背景 + 左右 8px 内边距；Expand 纵向撑满、Grow 横向铺满
+					if IsHovered() {
+						ModAttrs(BackgroundVec(Th.RowHoverBg)) // 统一悬浮色 / unified hover color
 					}
-					Container(Attrs(Row, CrossMid, Expand, Grow(1), Gap(8), Pad2(0, 8),
-						Background(220, 8, rowBg(i, p), 1)), func() { // 内层保留斑马背景 + 左右 8px 内边距；Expand 纵向撑满、Grow 横向铺满
-						if IsHovered() {
-							ModAttrs(Background(220, 8, 86, 1)) // 统一悬浮色：固定比奇偶斑马底色都深 / unified hover color, darker than both zebra bases
-						}
-						Label(p.Name)
-						Filler(1)
-						Label(p.Type, TextColor(0, 0, 45, 1))
-					})
+					Label(p.Name)
+					Filler(1)
+					Label(p.Type, TextColorVec(Th.TextMuted))
+				})
 				})
 			}
 		})
 	})
 }
 
-// rowBg 斑马纹：偶数行浅(L=97)、奇数行略深(L=91)，两行都明显区别于面板底色(L=100)，
-// 浅色行也带一层很淡的背景、比奇数行更浅。背景不因选中而改变，选中态改用向内边框线标识。
-// rowBg: zebra striping — even rows light (L=97), odd rows slightly darker (L=91);
-// both are clearly distinct from the panel base (L=100), and the light row still
-// carries a faint tint (lighter than the odd row). Background does not change on
-// selection; the selected state is instead marked with an inward border line.
-func rowBg(i int, p *Proxy) float32 {
+// rowBg 斑马纹：返回该行的 HSL 四元组（来自主题的 RowBgA/B）。背景不因选中而改变，
+// 选中态改用向内边框线标识（见上层 ModAttrs(Th.RowSelectedBorder)）。
+// rowBg: zebra striping — returns the row's HSL quadruplet from the theme's RowBgA/B.
+// Background does not change on selection; the selected state is instead marked by an inward
+// border line (see the upper ModAttrs(Th.RowSelectedBorder)).
+func rowBg(i int, p *Proxy) [4]float32 {
 	if i%2 == 1 {
-		return 91
+		return Th.RowBgB
 	}
-	return 97
+	return Th.RowBgA
 }
 
 // ProxyEditorPanel 选中代理的详情编辑表单（固定高度、内容可滚动）。
 // ProxyEditorPanel: edit form for the selected proxy's details (fixed height, scrollable).
 func ProxyEditorPanel() {
 	p := appState.selected
-	Container(Attrs(Gap(8), Background(0, 0, 100, 1), Pad(10), Corners(8), FixHeight(300), Expand), func() {
+	Container(Attrs(Gap(8), BackgroundVec(Th.PanelBg), Pad(10), Corners(8), FixHeight(300), Expand), func() {
 		// 标题行：左侧「代理详情」，右侧「删除代理」按钮（与代理列表的「新增」按钮对齐）
 		// Title row: "Proxy Details" on the left, the "Delete Proxy" button on the right
 		// (aligned with the proxy list's "Add" button).
@@ -366,7 +365,7 @@ func LogPanel() {
 	appState.logLines = lines
 
 	hovering := false
-	Container(Attrs(Grow(1), Expand, Clip, Pad(10), Gap(6), Background(0, 0, 100, 1), Corners(8)), func() {
+	Container(Attrs(Grow(1), Expand, Clip, Pad(10), Gap(6), BackgroundVec(Th.PanelBg), Corners(8)), func() {
 		// 标题行：左侧标题，右侧「复制」按钮（复制选中行，无选中则全部）。
 		// Title row: heading on the left, Copy button on the right.
 		Container(Attrs(Row, CrossMid, Gap(8), Expand), func() {
@@ -419,7 +418,7 @@ func LogPanel() {
 				idx := i
 				ContainerWithKey(idx, Attrs(Row, CrossMid, Expand, FixHeight(20), Gap(4), Pad2(0, 6)), func() {
 					if inLogSel(idx) {
-						ModAttrs(Background(0, 0, 88, 1)) // 选中行：中性浅灰高亮 / selected line: neutral light-gray highlight
+						ModAttrs(BackgroundVec(Th.HoverBg)) // 选中行：中性浅灰高亮 / selected line: neutral light-gray highlight
 					}
 					if IsClicked() {
 						if GetInputState().Modifiers&ModShift != 0 {
@@ -434,7 +433,7 @@ func LogPanel() {
 						// During a drag: the focus follows whichever row the cursor hovers.
 						appState.logSelB = idx
 					}
-					Label(lines[idx], TextColor(0, 0, 25, 1))
+					Label(lines[idx], TextColorVec(Th.TextSecondary))
 				})
 			}
 		})

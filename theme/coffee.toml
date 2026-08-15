@@ -1,0 +1,8 @@
+# 咖啡主题。低饱和度暖色，似咖啡/焦糖；浅色=米咖淡彩，深色=深棕。
+# Coffee theme. Low-saturation warm tone, like coffee/caramel; light = creamy tan, dark = deep brown.
+theme_name = "咖啡 Coffee"
+hue = 28
+sat = 35
+light_tint = 6
+dark_tint = 14
+dark_accent_l = 58

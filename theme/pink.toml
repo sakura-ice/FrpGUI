@@ -1,0 +1,8 @@
+# 粉色主题。以粉色作为强调与交互色；浅色=马卡龙淡粉，深色=品红。
+# Pink theme. Pink as the accent/interaction color; light = macaron pastel pink, dark = magenta.
+theme_name = "粉色 Pink"
+hue = 340
+sat = 75
+light_tint = 12
+dark_tint = 24
+dark_accent_l = 64

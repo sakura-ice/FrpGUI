@@ -115,15 +115,18 @@ func defaultFontFamily() string {
 // 根容器与脱离根子树的浮动容器（如下拉菜单 Popup）都需各自 pin 一次，
 // 因为 Popup 由 Shirei 在独立渲染遍（PopupsHost）执行，不会继承根容器的字体设置——
 // 否则菜单项会退化到默认回退链，缺失部分简体汉字（如「简」「载」「导」）。
-// uiFontAttrs returns the font attributes to pin on a container (CJK font + global size 13).
-// Both the root container and floating containers detached from its subtree (e.g. the dropdown
-// Popup) must pin it independently, since Popup runs in a separate render pass (PopupsHost) and
-// does not inherit the root container's font setting.
+// uiFontAttrs returns the font attributes to pin on a container (CJK font + global size 13 +
+// the theme's default text color). Pinning the text color here makes every Label that does not
+// set its own color inherit Th.TextPrimary (black in light mode, white in dark mode), so the
+// whole UI — including popups, which run in a separate render pass (PopupsHost) and do not
+// inherit the root container — flips its text color with the mode. Both the root container and
+// floating containers detached from its subtree must pin it independently.
 func uiFontAttrs() []AttrsFn {
+	mods := []TextStyleFn{TextColorVec(Th.TextPrimary), FontSize(13)}
 	if fams := uiFamilies(); fams != nil {
-		return []AttrsFn{AmendTextStyle(Fonts(fams...), FontSize(13))}
+		mods = append(mods, Fonts(fams...))
 	}
-	return nil
+	return []AttrsFn{AmendTextStyle(mods...)}
 }
 
 // proxyEdit 选中代理的编辑缓冲：把整型端口桥接为 TextInput 所需的字符串。
@@ -153,6 +156,20 @@ var ioCh = make(chan ioResult, 1)
 // appLang records the active UI language ("zh-CN" / "en") for the language menu's
 // switching and hot-reload.
 var appLang = "zh-CN"
+
+// appTheme 记录当前主题 id，决定配色的色相/饱和度。
+// 硬编码保底内置仅 minimal（浅色默认）与 dark（深色）两个，永远存在；
+// 其余彩色主题均为 theme/<id>.toml 文件扩展（丢一份即多一套，放文件即生效）。
+// appTheme records the active theme id, setting the palette's hue/sat. Only "minimal" (light
+// default) and "dark" are hard-coded fallbacks that always exist; the colored themes are
+// theme/<id>.toml file extensions (drop a file to add one, no code change).
+var appTheme = "minimal"
+
+// Th 是当前生效主题的语义配色变量；applyTheme 每次切换主题都会重写它。
+// 面板通过 Th.Xxx 引用颜色，因此 setTheme 在下一帧自动生效（热重载），无需重启。
+// Th is the active theme's semantic palette; applyTheme rewrites it on every switch.
+// Panels reference colors via Th.Xxx, so setTheme takes effect next frame (hot reload).
+var Th = buildLight(defaultThemeDefs()["minimal"])
 
 // setLang 切换并热重载界面语言包（无需重启程序），并持久化选择。
 // setLang switches to and hot-reloads the given UI language without restarting the app, and

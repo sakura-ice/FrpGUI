@@ -32,8 +32,9 @@
   Vietnamese / Indonesian / Thai / Turkish); language packs are drop-in and can be hot-switched
   from the "Language" menu.
 - **Font picker**: dynamically enumerates every system font, with a one-click "System Default".
-- **Resizable + collapsible sidebar**: drag the right edge of the left control panel to resize it (220–720px);
-  click the ‹ button to collapse to a thin strip (» to expand). Width and collapsed state are saved to
+- **Theming**: a single theme dimension. Only two themes are hard-coded fallbacks — "minimal" (light default) and "Dark" (dark base + white text) — which always exist even if every theme file is deleted; the colored themes (blue / green / pink / orange / coffee / mint) are `theme/*.toml` file extensions shipped as examples, deletable and customizable. The "Theme" menu hot-switches and persists; colors are semantic roles and new themes are drop-in (see below).
+- **Resizable + collapsible sidebar**: drag the right edge of the left control panel to resize it (300–720px);
+  click the ‹ button to collapse to a thin strip (▶ to expand). Width and collapsed state are saved to
   `settings.json` and restored on launch.
 
 ---
@@ -141,6 +142,27 @@ program:
 - You can also force a language with the env var `FRPGUI_LANG=<code>` (e.g. `FRPGUI_LANG=en`).
 - Fonts are enumerated dynamically from the system in the "Font" menu; you can restore "System Default"
   at any time.
+
+## Theming
+
+Colors are centralized as semantic roles under a single dimension — **theme** — and are drop-in, no code change.
+
+- **Hard-coded fallback themes (2, never disappear)**: `minimal` (light default, neutral-gray macaron + black text) and `dark` (Dark, low-lightness background + white text — the neutral-gray dark variant of "minimal"). Both are hard-coded in the program, so even if every `theme/*.toml` is deleted they remain available; the app can never end up with no theme to pick.
+- **File-extension themes (shipped as examples, deletable/editable)**: `blue` / `green` / `pink` / `orange` / `coffee` / `mint` and any other colored theme, each backed by a `theme/<id>.toml` whose `hue`/`sat` decides the colors. They are NOT built in — deleting the file removes it from the menu, and users roll their own by copying an example and changing `hue`.
+- **Switch theme**: the "Theme" menu lists the fallbacks first (minimal on top, dark right beneath), then enumerates `theme/*.toml` in alphabetical order; picking one hot-reloads and persists.
+
+Add / customize a light theme: copy any example (e.g. `theme/blue.toml`) to `theme/<id>.toml` and declare just the primary hue/sat —
+
+```toml
+theme_name = "Example"   # menu display name
+hue = 280                # primary hue 0-360 (purple)
+sat = 65                 # primary saturation 0-100
+light_tint = 10          # optional: extra interaction sat in light mode (macaron feel)
+dark_tint  = 20          # optional: extra interaction sat in dark mode (more vivid; only matters if the theme is dark)
+dark_accent_l = 62       # optional: accent lightness L in dark mode (higher = brighter)
+```
+
+The remaining roles are derived automatically from hue/sat (light themes via `buildLight`, the dark theme via `buildDark`). Both `minimal` and `dark` are **purely hard-coded** (no toml file — they survive even if every `theme/*.toml` is deleted); to tweak a theme, copy any colored example (e.g. `theme/blue.toml`), rename and change `hue`, or drop a `theme/dark.toml` overriding `dark_accent_l` to fine-tune the dark theme's accent lightness.
 
 ---
 

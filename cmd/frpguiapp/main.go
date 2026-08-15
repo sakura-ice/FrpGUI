@@ -65,6 +65,15 @@ func main() {
 	}
 	loadLang(appLang)
 
+	// 主题：loadPrefs 已恢复 appTheme（缺省 "minimal"）。先钳成确实存在的主题，
+	// 再按当前主题填充语义配色 Th（深色主题 dark 自动用 buildDark），使首帧即用正确配色渲染
+	// （setTheme 之后切换同理，同样调用 applyTheme）。
+	// Theme: loadPrefs restored appTheme ("minimal"). Clamp to an existing theme, then fill Th
+	// from it (the dark theme auto-uses buildDark) so the first frame renders right
+	// (setTheme later does the same via applyTheme).
+	ensureTheme()
+	applyTheme()
+
 	// 默认全局字体：优先偏好，否则平台默认（Windows 钉雅黑，其它交回 Shirei 默认回退链）。
 	// Default global font: prefer prefs, else the platform default (YaHei on Windows, else
 	// Shirei's default fallback chain).

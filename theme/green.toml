@@ -1,0 +1,8 @@
+# 绿色主题。以绿色作为强调与交互色；浅色=马卡龙淡绿，深色=深绿。
+# Green theme. Green as the accent/interaction color; light = macaron pastel green, dark = deep green.
+theme_name = "绿色 Green"
+hue = 150
+sat = 60
+light_tint = 8
+dark_tint = 20
+dark_accent_l = 62

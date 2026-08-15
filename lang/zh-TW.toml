@@ -11,11 +11,17 @@ menu_language = "語言"
 menu_help = "說明"
 menu_about = "關於"
 lang_reload = "重新載入"
+menu_mode = "模式"
+mode_light = "淺色"
+mode_dark = "深色"
 
 # 語言包自身的顯示名（語言選單用它列出，永遠可讀）；新增語言包時改這裡即可。
 # The pack's own display name (used by the language menu so it's always readable); set this
 # when adding a new language pack.
 lang_name = "繁體中文"
+menu_theme = "主題"
+theme_minimal = "簡約"
+theme_dark = "深色"
 
 # 字體選擇：開啟彈窗列出系統全部字體（動態列舉），可恢復「系統預設」。
 # Font: open a dialog listing every system font (dynamic); can restore "System Default".

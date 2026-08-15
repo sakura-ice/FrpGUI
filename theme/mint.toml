@@ -1,0 +1,8 @@
+# 薄荷主题（蓝绿）。以薄荷青作为强调与交互色；浅色=马卡龙淡薄荷，深色=青绿。
+# Mint theme (blue-green). Mint/teal as the accent/interaction color; light = macaron pastel mint, dark = teal.
+theme_name = "薄荷 Mint"
+hue = 172
+sat = 55
+light_tint = 10
+dark_tint = 20
+dark_accent_l = 60

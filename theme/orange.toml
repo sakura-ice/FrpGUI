@@ -1,0 +1,8 @@
+# 橙色主题。以橙色作为强调与交互色；浅色=马卡龙淡橙，深色=暖橙。
+# Orange theme. Orange as the accent/interaction color; light = macaron pastel orange, dark = warm orange.
+theme_name = "橙色 Orange"
+hue = 28
+sat = 80
+light_tint = 12
+dark_tint = 22
+dark_accent_l = 60

@@ -20,6 +20,7 @@ type prefs struct {
 	LogLevel string `json:"log_level"` // 日志级别（DEBUG/INFO/WARN/ERROR），默认 INFO / log level (default INFO)
 	SideBarWidth float32 `json:"sidebar_width"` // 左栏宽度（像素），默认 400 / left sidebar width in px (default 400)
 	SideBarCollapsed bool `json:"sidebar_collapsed"` // 左栏是否折叠 / whether the left sidebar is collapsed
+	Theme    string `json:"theme"`     // 当前主题 id（minimal/blue/green/.../dark），默认 "minimal" / active theme id (default "minimal")
 }
 
 // prefsPath 为偏好文件完整路径；由 initPrefs 按可执行文件所在目录设定。
@@ -58,6 +59,12 @@ func loadPrefs() prefs {
 		sideBarWidth = p.SideBarWidth
 	}
 	sideBarCollapsed = p.SideBarCollapsed
+	// 应用主题偏好；文件中缺省或为空时保留编译期默认 "minimal"；再钳成确实存在的内置/文件主题。
+	// Apply theme pref; missing/empty keeps the compile-time default "minimal", then clamp to an
+	// existing built-in/file theme.
+	if p.Theme != "" {
+		appTheme = p.Theme
+	}
 	return p
 }
 
@@ -77,8 +84,8 @@ func savePrefs(p prefs) {
 	_ = os.WriteFile(prefsPath, data, 0644)
 }
 
-// persistPrefs 把当前的语言、字体、日志级别与左栏布局写回偏好文件。
-// persistPrefs writes the current language, font, log level, and left-sidebar layout back.
+// persistPrefs 把当前的语言、字体、日志级别、左栏布局与主题写回偏好文件。
+// persistPrefs writes the current language, font, log level, left-sidebar layout, and theme back.
 func persistPrefs() {
 	savePrefs(prefs{
 		Lang:            appLang,
@@ -86,5 +93,6 @@ func persistPrefs() {
 		LogLevel:        appLogLevel,
 		SideBarWidth:    sideBarWidth,
 		SideBarCollapsed: sideBarCollapsed,
+		Theme:           appTheme,
 	})
 }

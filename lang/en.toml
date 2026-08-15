@@ -6,14 +6,22 @@
 app_title = "FrpGUI - v1.0"
 
 menu_font = "Font"
+menu_mode = "Mode"
+menu_theme = "Theme"
 menu_language = "Language"
 menu_help = "Help"
 menu_about = "About"
 lang_reload = "Reload"
 
+# Color mode (light = macaron pastel + black text, dark = dark base + white text)
+mode_light = "Light"
+mode_dark = "Dark"
+
 # The pack's own display name (used by the language menu so it's always readable); set this
 # when adding a new language pack.
 lang_name = "English"
+theme_minimal = "Minimal"
+theme_dark = "Dark"
 
 # Font: open a dialog listing every system font (dynamic); can restore "System Default".
 font_picker_title = "Select Font"

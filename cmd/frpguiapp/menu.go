@@ -17,7 +17,7 @@ import (
 // Font lets the user pick and hot-reload the global UI font; Language switches or reloads
 // the language pack; Help opens the About dialog (not logged).
 func MenuBar() {
-	Container(Attrs(Row, CrossMid, Gap(8), Pad2(8, 12), MinHeight(44), Expand, Background(0, 0, 45, 1)), func() {
+	Container(Attrs(Row, CrossMid, Gap(8), Pad2(8, 12), MinHeight(44), Expand, BackgroundVec(Th.MenuBarBg)), func() {
 		// 字体：选择并热载入全局 UI 字体（family 名对应系统已安装字体；空串=系统默认）。
 		// Font: pick and hot-reload the global UI font (family matches an installed system
 		// font; empty string = system default).
@@ -28,6 +28,26 @@ func MenuBar() {
 				_fontPickerOpen = true
 				_mbState.open = false
 			})
+		})
+		// 主题：动态枚举内置/theme/*.toml（内置 minimal 与 dark 恒在），按各主题自己的
+		// theme_name 列出；切换即热载入（Th 下一帧自动生效）并持久化。浅色主题（简约/蓝色/绿色/
+		// 粉色/橙色/咖啡/薄荷）用马卡龙淡色+黑字；深色主题（深色 Dark）用暗底+白字。
+		// Theme: enumerate built-in/theme/*.toml dynamically (built-in "minimal" and "dark" always
+		// present), listed by each theme's own theme_name; switching hot-reloads (Th next frame)
+		// and persists. Light themes use macaron pastels + black text; the dark theme uses a dark
+		// base + white text.
+		menuBtn(T("menu_theme"), func() {
+			for _, id := range enumerateThemes() {
+				c := id
+				label := themeNameOf(c)
+				if appTheme == c {
+					label += T("font_current")
+				}
+				menuItemRow(label, func() {
+					setTheme(c)
+					_mbState.open = false
+				})
+			}
 		})
 		// 语言：动态枚举 lang/*.toml，按各语言包自己的 lang_name 列出；切换即热载入并持久化。
 		// Language: enumerate lang/*.toml dynamically, listed by each pack's own lang_name;
@@ -129,8 +149,8 @@ func menuBtn(label string, fn func()) {
 		// drop some Han glyphs.
 		menuAttrs := []AttrsFn{MinWidth(160), MaxWidth(600), MaxHeight(maxH),
 			Corners(4), Pad2(6, 0), Gap(2), Clip,
-			Background(0, 0, 100, 1),
-			BorderWidth(1), BorderColor(0, 0, 0, 0.12)}
+			BackgroundVec(Th.PanelBg),
+			BorderWidth(1), BorderColorVec(Th.BorderSubtle)}
 		menuAttrs = append(menuAttrs, uiFontAttrs()...)
 		ContainerWithKey("action-menu", Attrs(menuAttrs...), func() {
 			ModAttrs(FloatVec(positionBelow(_mbState.btnId)))
@@ -156,9 +176,9 @@ func menuBtn(label string, fn func()) {
 // over the label. Returns true on the click frame.
 func menuItemRow(label string, onClick func()) {
 	Container(Attrs(Row, Expand, CrossAlign(AlignMiddle), Pad2(4, 8), Gap(12),
-		Background(0, 0, 100, 1), NoClip), func() {
+		BackgroundVec(Th.PanelBg), NoClip), func() {
 		if IsHovered() {
-			ModAttrs(Background(0, 0, 88, 1)) // 悬停浅灰高亮，垫在文字下方 / light-gray hover behind text
+			ModAttrs(BackgroundVec(Th.HoverBg)) // 悬停浅灰高亮，垫在文字下方 / light-gray hover behind text
 		}
 		if IsClicked() {
 			onClick()
@@ -205,7 +225,7 @@ func aboutPopup() {
 		boxW, boxH := float32(400), float32(240)
 		// 暗色遮罩：覆盖整个窗口，点击任意处关闭弹窗。
 		// Dim backdrop: covers the whole window; clicking anywhere dismisses the dialog.
-		Container(Attrs(FixWidth(winW), FixHeight(winH), NoClip, Background(0, 0, 0, 0.45)), func() {
+		Container(Attrs(FixWidth(winW), FixHeight(winH), NoClip, BackgroundVec(Th.OverlayBg)), func() {
 			ModAttrs(FloatVec(Vec2{0, 0}))
 			if IsClicked() {
 				_aboutOpen = false
@@ -215,8 +235,8 @@ func aboutPopup() {
 		// About card: fixed-size and centered; stacks title/version/desc/copyright vertically,
 		// with the Close button pinned bottom-right.
 		attrs := []AttrsFn{FixWidth(boxW), FixHeight(boxH), Corners(8),
-			Pad(16), Gap(8), Background(0, 0, 100, 1),
-			BorderWidth(1), BorderColor(0, 0, 0, 0.2), NoClip}
+			Pad(16), Gap(8), BackgroundVec(Th.PanelBg),
+			BorderWidth(1), BorderColorVec(Th.PanelBorder), NoClip}
 		attrs = append(attrs, uiFontAttrs()...)
 		Container(Attrs(attrs...), func() {
 			ModAttrs(FloatVec(Vec2{(winW - boxW) / 2, (winH - boxH) / 2}))
@@ -254,7 +274,7 @@ func fontPickerPopup() {
 		boxW, boxH := float32(360), float32(520)
 		// 暗色遮罩：覆盖整个窗口，点击任意处关闭弹窗。
 		// Dim backdrop: covers the whole window; clicking anywhere dismisses the dialog.
-		Container(Attrs(FixWidth(winW), FixHeight(winH), NoClip, Background(0, 0, 0, 0.45)), func() {
+		Container(Attrs(FixWidth(winW), FixHeight(winH), NoClip, BackgroundVec(Th.OverlayBg)), func() {
 			ModAttrs(FloatVec(Vec2{0, 0}))
 			if IsClicked() {
 				_fontPickerOpen = false
@@ -263,8 +283,8 @@ func fontPickerPopup() {
 		// 卡片：固定尺寸并居中；标题 + 可滚动字体列表 + 底部关闭按钮。
 		// Card: fixed-size and centered; title + scrollable font list + bottom close button.
 		attrs := []AttrsFn{FixWidth(boxW), FixHeight(boxH), Corners(8),
-			Pad(12), Gap(8), Background(0, 0, 100, 1),
-			BorderWidth(1), BorderColor(0, 0, 0, 0.2), NoClip}
+			Pad(12), Gap(8), BackgroundVec(Th.PanelBg),
+			BorderWidth(1), BorderColorVec(Th.PanelBorder), NoClip}
 		attrs = append(attrs, uiFontAttrs()...)
 		Container(Attrs(attrs...), func() {
 			ModAttrs(FloatVec(Vec2{(winW - boxW) / 2, (winH - boxH) / 2}))
@@ -287,7 +307,7 @@ func fontPickerPopup() {
 		// the viewport (~400) far smaller than the content, so ScrollOnInput/ScrollBars
 		// have something to scroll and the scrollbar appears. Font pinned via uiFontAttrs().
 		Container(Attrs(Expand, Grow(1), MaxHeight(boxH-120), Pad2(4, 0), Gap(2),
-			Background(0, 0, 96, 1), Corners(4), Clip), func() {
+			BackgroundVec(Th.RowBgA), Corners(4), Clip), func() {
 				ScrollOnInput()
 				ScrollBars()
 				// 「系统默认」始终置顶作为重置项；当前选中的真实字体紧随其后置顶显示，
@@ -357,19 +377,18 @@ func fontRow(family, label string) {
 	}
 	// 默认白底；选中项常驻加深底色（L:100→84），一眼可辨当前字体。
 	// Default white background; the selected row keeps a darkened background at rest
-	// (L:100→84) so the active font is immediately identifiable.
-	bg := float32(100)
+	// 底色：选中行用 RowBgB 略深、普通行用 PanelBg（即列表容器的 RowBgA 之上再区分），
+	// 悬停统一用 RowHoverBg；均来自主题语义角色，随主题热重载。
+	// Base: the selected row uses the slightly darker RowBgB, normal rows use PanelBg (above the
+	// list's RowBgA), hover uniformly uses RowHoverBg — all from theme roles, hot-reloaded.
+	bg := Th.PanelBg
 	if selected {
-		bg = 84
+		bg = Th.RowBgB
 	}
 	Container(Attrs(Row, Expand, CrossAlign(AlignMiddle), Pad2(4, 8), Gap(8),
-		Background(0, 0, bg, 1), NoClip), func() {
+		BackgroundVec(bg), NoClip), func() {
 		if IsHovered() {
-			hb := float32(90)
-			if selected {
-				hb = 74
-			}
-			ModAttrs(Background(0, 0, hb, 1))
+			ModAttrs(BackgroundVec(Th.RowHoverBg))
 		}
 		if IsClicked() {
 			setFont(family)

@@ -5,17 +5,25 @@
 
 app_title = "FrpGUI - v1.0"
 
-# 顶部菜单栏（仅三个：字体 / 语言 / 帮助）
+# 顶部菜单栏（字体 / 模式 / 主题 / 语言 / 帮助）
 menu_font = "字体"
+menu_mode = "模式"
+menu_theme = "主题"
 menu_language = "语言"
 menu_help = "帮助"
 menu_about = "关于"
 lang_reload = "重新载入"
 
+# 配色模式（浅色=马卡龙淡色+黑字，深色=暗底+白字）
+mode_light = "浅色"
+mode_dark = "深色"
+
 # 语言包自身的显示名（语言菜单用它列出，永远可读）；新增语言包时改这里即可。
 # The pack's own display name (used by the language menu so it's always readable); set this
 # when adding a new language pack.
 lang_name = "简体中文"
+theme_minimal = "简约"
+theme_dark = "深色"
 
 # 字体选择：打开弹窗列出系统全部字体（动态枚举），可恢复「系统默认」。
 # Font: open a dialog listing every system font (dynamic); can restore "System Default".
