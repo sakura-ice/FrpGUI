@@ -59,6 +59,17 @@ go build -ldflags="-s -w" -o FrpGUI ./cmd/frpguiapp
 
 ---
 
+## 参与开发与治理 / Development & Governance
+
+- [贡献指南 CONTRIBUTING.md](CONTRIBUTING.md)：环境要求、本地构建、质量门禁、代码风格、语言包/主题扩展、PR 流程。
+- [架构与设计契约 ARCHITECTURE.md](docs/ARCHITECTURE.md)：模块布局、`cfg` 并发安全契约、序列化契约、i18n/主题机制。
+- [安全政策 SECURITY.md](SECURITY.md)：受支持版本、漏洞披露渠道、供应链与签名、用户数据处理。
+- [发布流程 RELEASE.md](docs/RELEASE.md)：语义化版本、打标签、跨平台构建、签名与校验和。
+
+本地一键复现 CI 门禁：`make ci`（gofmt 检查 + `go vet` + `go test -race` + 跨平台构建）。
+
+---
+
 ## 使用说明
 
 ### 配置 frpc
