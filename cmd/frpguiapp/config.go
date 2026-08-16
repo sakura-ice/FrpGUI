@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	toml "github.com/pelletier/go-toml/v2"
@@ -22,13 +21,13 @@ import (
 // Auth 对应 frpc.toml 中的 [auth] 表：鉴权方式与服务端 Token / OIDC 参数。
 // Auth maps to the [auth] table in frpc.toml: auth method, server token, and OIDC params.
 type Auth struct {
-	Method           string `toml:"method,omitempty"`           // 鉴权方式：token / oidc
-	Token            string `toml:"token,omitempty"`            // token 鉴权密钥
-	OidcClientId     string `toml:"oidcClientId,omitempty"`     // OIDC client id
-	OidcClientSecret string `toml:"oidcClientSecret,omitempty"` // OIDC client secret
-	OidcAudience     string `toml:"oidcAudience,omitempty"`     // OIDC audience
+	Method            string `toml:"method,omitempty"`            // 鉴权方式：token / oidc
+	Token             string `toml:"token,omitempty"`             // token 鉴权密钥
+	OidcClientId      string `toml:"oidcClientId,omitempty"`      // OIDC client id
+	OidcClientSecret  string `toml:"oidcClientSecret,omitempty"`  // OIDC client secret
+	OidcAudience      string `toml:"oidcAudience,omitempty"`      // OIDC audience
 	OidcTokenEndpoint string `toml:"oidcTokenEndpoint,omitempty"` // OIDC token endpoint
-	OidcScope        string `toml:"oidcScope,omitempty"`        // OIDC scope
+	OidcScope         string `toml:"oidcScope,omitempty"`         // OIDC scope
 }
 
 // TLS 对应 frpc.toml 中的 [tls] 表：客户端 TLS 连接服务端。
@@ -44,14 +43,14 @@ type TLS struct {
 // Transport 对应 frpc.toml 中的 [transport] 表：底层传输参数。
 // Transport maps to the [transport] table: low-level transport params.
 type Transport struct {
-	Protocol              string `toml:"protocol,omitempty"`              // tcp / kcp / websocket
-	PoolCount             int    `toml:"poolCount,omitempty"`             // 连接池大小
-	HeartbeatInterval     int    `toml:"heartbeatInterval,omitempty"`     // 心跳间隔（秒）
-	HeartbeatTimeout      int    `toml:"heartbeatTimeout,omitempty"`      // 心跳超时（秒）
-	DialServerTimeout     int    `toml:"dialServerTimeout,omitempty"`     // 连接服务端超时（秒）
-	DialServerKeepAlive   int    `toml:"dialServerKeepAlive,omitempty"`   // 保活间隔（秒）
-	ConnectServerLocalIP  string `toml:"connectServerLocalIP,omitempty"`  // 本地出口 IP
-	ProxyURL              string `toml:"proxyURL,omitempty"`              // 连接服务端使用的代理
+	Protocol             string `toml:"protocol,omitempty"`             // tcp / kcp / websocket
+	PoolCount            int    `toml:"poolCount,omitempty"`            // 连接池大小
+	HeartbeatInterval    int    `toml:"heartbeatInterval,omitempty"`    // 心跳间隔（秒）
+	HeartbeatTimeout     int    `toml:"heartbeatTimeout,omitempty"`     // 心跳超时（秒）
+	DialServerTimeout    int    `toml:"dialServerTimeout,omitempty"`    // 连接服务端超时（秒）
+	DialServerKeepAlive  int    `toml:"dialServerKeepAlive,omitempty"`  // 保活间隔（秒）
+	ConnectServerLocalIP string `toml:"connectServerLocalIP,omitempty"` // 本地出口 IP
+	ProxyURL             string `toml:"proxyURL,omitempty"`             // 连接服务端使用的代理
 }
 
 // Admin 对应 frpc.toml 中的 [admin] 表：frpc 自带的管理仪表盘（Web）。
@@ -66,12 +65,12 @@ type Admin struct {
 // HealthCheck 对应代理项里的 [healthCheck] 子表：存活检测。
 // HealthCheck maps to a proxy's [healthCheck] sub-table: liveness probing.
 type HealthCheck struct {
-	Type       string `toml:"type,omitempty"`       // tcp / http
-	Interval   int    `toml:"interval,omitempty"`   // 检测间隔（秒）
-	Timeout    int    `toml:"timeout,omitempty"`    // 超时（秒）
-	MaxFailed  int    `toml:"maxFailed,omitempty"`  // 连续失败多少次判定不健康
-	Path       string `toml:"path,omitempty"`       // http 类型：探测路径
-	URL        string `toml:"url,omitempty"`        // http 类型：完整探测 URL
+	Type      string `toml:"type,omitempty"`      // tcp / http
+	Interval  int    `toml:"interval,omitempty"`  // 检测间隔（秒）
+	Timeout   int    `toml:"timeout,omitempty"`   // 超时（秒）
+	MaxFailed int    `toml:"maxFailed,omitempty"` // 连续失败多少次判定不健康
+	Path      string `toml:"path,omitempty"`      // http 类型：探测路径
+	URL       string `toml:"url,omitempty"`       // http 类型：完整探测 URL
 }
 
 // set 报告 healthCheck 是否已配置（任一字段非空即视为已启用）。
@@ -137,27 +136,27 @@ func (h *HealthCheck) fromMap(m map[string]interface{}) {
 // plugin params into plugin_<key>), it implements MarshalTOML / UnmarshalTOML instead of
 // relying on naive omitempty reflection.
 type Proxy struct {
-	Name       string `toml:"name"` // 代理名称，需唯一 / Proxy name, must be unique
-	Type       string `toml:"type"` // tcp/udp/http/https/stcp/xtcp/tcpmux/sudp
+	Name string `toml:"name"` // 代理名称，需唯一 / Proxy name, must be unique
+	Type string `toml:"type"` // tcp/udp/http/https/stcp/xtcp/tcpmux/sudp
 
 	// 通用字段 / common
-	LocalIP       string   `toml:"localIP,omitempty"`
-	LocalPort     int      `toml:"localPort,omitempty"`
-	RemotePort    int      `toml:"remotePort,omitempty"`
-	CustomDomains []string `toml:"customDomains,omitempty"` // http/https/tcpmux
-	Subdomain     string   `toml:"subdomain,omitempty"`
-	Locations     string   `toml:"locations,omitempty"`     // http：逗号分隔的路径前缀
+	LocalIP        string   `toml:"localIP,omitempty"`
+	LocalPort      int      `toml:"localPort,omitempty"`
+	RemotePort     int      `toml:"remotePort,omitempty"`
+	CustomDomains  []string `toml:"customDomains,omitempty"` // http/https/tcpmux
+	Subdomain      string   `toml:"subdomain,omitempty"`
+	Locations      string   `toml:"locations,omitempty"` // http：逗号分隔的路径前缀
 	UseCompression bool     `toml:"useCompression,omitempty"`
 	UseEncryption  bool     `toml:"useEncryption,omitempty"`
 	BandWidthLimit string   `toml:"bandWidthLimit,omitempty"` // 如 "1MB"
 	ProxyProtocol  bool     `toml:"proxyProtocol,omitempty"`
 
 	// stcp / xtcp / sudp / tcpmux
-	Role       string   `toml:"role,omitempty"`       // server / visitor
-	SK         string   `toml:"sk,omitempty"`         // 访问密钥
-	ServerName string   `toml:"serverName,omitempty"` // visitor 端指向的 server 名称
-	AllowUsers []string `toml:"allowUsers,omitempty"` // 允许访问的用户（server 端）
-	Multiplexing string  `toml:"multiplexing,omitempty"` // tcpmux
+	Role         string   `toml:"role,omitempty"`         // server / visitor
+	SK           string   `toml:"sk,omitempty"`           // 访问密钥
+	ServerName   string   `toml:"serverName,omitempty"`   // visitor 端指向的 server 名称
+	AllowUsers   []string `toml:"allowUsers,omitempty"`   // 允许访问的用户（server 端）
+	Multiplexing string   `toml:"multiplexing,omitempty"` // tcpmux
 
 	// http 鉴权 / 改写
 	HTTPUser          string `toml:"httpUser,omitempty"`
@@ -372,19 +371,19 @@ func (p *Proxy) UnmarshalTOML(data []byte) error {
 // Config 对应整个 frpc.toml 的结构。
 // Config maps to the entire frpc.toml structure.
 type Config struct {
-	ServerAddr        string          `toml:"serverAddr"` // 服务端地址 / Server address
-	ServerPort        int             `toml:"serverPort"` // 服务端端口 / Server port
-	Auth              Auth            `toml:"auth"`       // 鉴权配置 / Auth configuration
-	User              string          `toml:"user,omitempty"`
-	TLS               TLS             `toml:"tls,omitempty"`
-	Transport         Transport       `toml:"transport,omitempty"`
-	LoginFailExit     bool            `toml:"loginFailExit,omitempty"`
-	DNSServer         string          `toml:"dnsServer,omitempty"`
-	NatHoleStunServer string          `toml:"natHoleStunServer,omitempty"`
-	Admin             Admin           `toml:"admin,omitempty"`
-	Start             string          `toml:"start,omitempty"` // 仅启动指定代理（逗号分隔名称）/ start only these proxies (comma-separated)
+	ServerAddr        string            `toml:"serverAddr"` // 服务端地址 / Server address
+	ServerPort        int               `toml:"serverPort"` // 服务端端口 / Server port
+	Auth              Auth              `toml:"auth"`       // 鉴权配置 / Auth configuration
+	User              string            `toml:"user,omitempty"`
+	TLS               TLS               `toml:"tls,omitempty"`
+	Transport         Transport         `toml:"transport,omitempty"`
+	LoginFailExit     bool              `toml:"loginFailExit,omitempty"`
+	DNSServer         string            `toml:"dnsServer,omitempty"`
+	NatHoleStunServer string            `toml:"natHoleStunServer,omitempty"`
+	Admin             Admin             `toml:"admin,omitempty"`
+	Start             string            `toml:"start,omitempty"` // 仅启动指定代理（逗号分隔名称）/ start only these proxies (comma-separated)
 	Metadatas         map[string]string `toml:"metadatas,omitempty"`
-	Proxies           []Proxy         `toml:"proxies"`
+	Proxies           []Proxy           `toml:"proxies"`
 }
 
 // DefaultConfig 返回一份合理的默认配置，便于首次启动直接生成可用 frpc.toml。
@@ -477,8 +476,3 @@ func atomicWriteFile(path string, data []byte, perm os.FileMode) error {
 	}
 	return nil
 }
-
-// portString 把整型端口转为输入框用的字符串，集中处理避免散落 strconv。
-// portString converts an integer port to the string used by the input box, centralized to
-// avoid scattering strconv calls.
-func portString(p int) string { return strconv.Itoa(p) }

@@ -26,13 +26,13 @@ const logCap = 1000
 // FrpcManager 管理后台 frpc 子进程并采集其输出日志。
 // FrpcManager manages the background frpc subprocess and collects its output logs.
 type FrpcManager struct {
-	mu       sync.Mutex
-	starting int32 // 原子标志：保证 Start 串行化，消除 check-then-act 竞态（见 Start）/ atomic flag serializing Start to kill the check-then-act race (see Start)
-	cmd      *exec.Cmd
-	running  bool
-	statusCode   string // 状态代码：stopped / running / start-failed / conn-failed（文案经 T() 翻译） / status code, translated via T() at display time
-	statusDetail string // 错误详情（技术信息，附在状态文案之后，不翻译）/ technical error detail appended after the label (untranslated)
-	log     []string // 采集到的日志行（保留最近 logCap 条） / Collected log lines (kept at most logCap recent)
+	mu           sync.Mutex
+	starting     int32 // 原子标志：保证 Start 串行化，消除 check-then-act 竞态（见 Start）/ atomic flag serializing Start to kill the check-then-act race (see Start)
+	cmd          *exec.Cmd
+	running      bool
+	statusCode   string   // 状态代码：stopped / running / start-failed / conn-failed（文案经 T() 翻译） / status code, translated via T() at display time
+	statusDetail string   // 错误详情（技术信息，附在状态文案之后，不翻译）/ technical error detail appended after the label (untranslated)
+	log          []string // 采集到的日志行（保留最近 logCap 条） / Collected log lines (kept at most logCap recent)
 }
 
 // newFrpcManager 创建管理器，初始状态为「已停止」。
@@ -50,34 +50,48 @@ func newFrpcManager() *FrpcManager {
 // launched from a GUI/launcher (.app, desktop shortcut) the CWD is usually not the program
 // directory, so relying on it would make frpc unfindable.
 func findFrpc() (string, error) {
-	name := "frpc"
-	if runtime.GOOS == "windows" {
-		name = "frpc.exe"
-	}
-	// 候选搜索位置：程序目录 + 其所有直接子目录 + PATH。
-	// Candidate search locations: program dir + all its direct subdirs + PATH.
-	var candidates []string
 	if exe, err := os.Executable(); err == nil {
-		exeDir := filepath.Dir(exe)
-		candidates = append(candidates, filepath.Join(exeDir, name))
-		if entries, err := os.ReadDir(exeDir); err == nil {
-			for _, e := range entries {
-				if e.IsDir() {
-					candidates = append(candidates, filepath.Join(exeDir, e.Name(), name))
-				}
+		if p, err := findFrpcInDir(filepath.Dir(exe)); err == nil {
+			return p, nil
+		}
+	}
+	if p, err := exec.LookPath("frpc" + frpcExeSuffix()); err == nil {
+		return p, nil
+	}
+	return "", fmt.Errorf("未找到 frpc 可执行文件（请放在程序目录或子目录，或加入 PATH）")
+}
+
+// frpcExeSuffix 按平台返回 frpc 可执行文件后缀（Windows 为 .exe）。
+// frpcExeSuffix returns frpc's executable suffix per platform (".exe" on Windows).
+func frpcExeSuffix() string {
+	if runtime.GOOS == "windows" {
+		return ".exe"
+	}
+	return ""
+}
+
+// findFrpcInDir 在 dir 及其直接子目录中查找 frpc（含子目录以覆盖 frp_xxx 解压场景），
+// 找不到时返回错误。抽成独立函数以便单元测试注入临时目录。
+// findFrpcInDir looks for frpc in dir and its direct subdirs (subdirs cover the frp_xxx
+// extracted-folder case); returns an error if not found. Split out so tests can inject a temp dir.
+func findFrpcInDir(dir string) (string, error) {
+	name := "frpc" + frpcExeSuffix()
+	// 候选搜索位置：dir 自身 + 其所有直接子目录。
+	// Candidate search locations: dir itself + all its direct subdirs.
+	candidates := []string{filepath.Join(dir, name)}
+	if entries, err := os.ReadDir(dir); err == nil {
+		for _, e := range entries {
+			if e.IsDir() {
+				candidates = append(candidates, filepath.Join(dir, e.Name(), name))
 			}
 		}
 	}
-	candidates = append(candidates, name) // 兜底：当前目录 / PATH 中的裸文件名
 	for _, c := range candidates {
 		if _, err := os.Stat(c); err == nil {
 			return c, nil
 		}
 	}
-	if p, err := exec.LookPath(name); err == nil {
-		return p, nil
-	}
-	return "", fmt.Errorf("未找到 frpc 可执行文件（请放在程序目录或子目录，或加入 PATH）")
+	return "", fmt.Errorf("未找到 frpc 可执行文件（请放在程序目录或子目录）")
 }
 
 // Start 启动 frpc 子进程，使用 configPath 指定的配置文件。

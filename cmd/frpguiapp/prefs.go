@@ -15,12 +15,10 @@ import (
 // prefs 为持久化的用户偏好；与界面配置（frpc.toml）分开存放。
 // prefs holds persisted user preferences, stored separately from the frpc config.
 type prefs struct {
-	Lang     string `json:"lang"`      // 当前界面语言码 / active UI language code
-	Font     string `json:"font"`      // 当前全局 UI 字体族（""=系统默认） / active global UI font (""=system default)
-	LogLevel string `json:"log_level"` // 日志级别（DEBUG/INFO/WARN/ERROR），默认 INFO / log level (default INFO)
-	SideBarWidth float32 `json:"sidebar_width"` // 左栏宽度（像素），默认 400 / left sidebar width in px (default 400)
-	SideBarCollapsed bool `json:"sidebar_collapsed"` // 左栏是否折叠 / whether the left sidebar is collapsed
-	Theme        string `json:"theme"`         // 当前主题 id（minimal/blue/green/.../dark），默认 "minimal" / active theme id (default "minimal")
+	Lang          string `json:"lang"`           // 当前界面语言码 / active UI language code
+	Font          string `json:"font"`           // 当前全局 UI 字体族（""=系统默认） / active global UI font (""=system default)
+	LogLevel      string `json:"log_level"`      // 日志级别（DEBUG/INFO/WARN/ERROR），默认 INFO / log level (default INFO)
+	Theme         string `json:"theme"`          // 当前主题 id（minimal/blue/green/.../dark），默认 "minimal" / active theme id (default "minimal")
 	ActiveProfile string `json:"active_profile"` // 当前激活的配置预设名（不含扩展名），默认 "default" / active config profile name (default "default")
 }
 
@@ -58,12 +56,6 @@ func loadPrefs() prefs {
 		// Corrupted prefs file: don't fail silently — log a warning (zero values still apply).
 		pushAppLogWarn(Tf("log_prefs_corrupt", err.Error()))
 	}
-	// 应用左栏布局偏好（带范围钳制）；文件中缺省时保留编译期默认值（400 / 未折叠）。
-	// Apply left-sidebar layout prefs (clamped); missing values keep compile-time defaults.
-	if p.SideBarWidth >= sideBarMinWidth && p.SideBarWidth <= sideBarMaxWidth {
-		sideBarWidth = p.SideBarWidth
-	}
-	sideBarCollapsed = p.SideBarCollapsed
 	// 应用主题偏好；文件中缺省或为空时保留编译期默认 "minimal"；再钳成确实存在的内置/文件主题。
 	// Apply theme pref; missing/empty keeps the compile-time default "minimal", then clamp to an
 	// existing built-in/file theme.
@@ -99,12 +91,10 @@ func savePrefs(p prefs) {
 // active profile back.
 func persistPrefs() {
 	savePrefs(prefs{
-		Lang:             appLang,
-		Font:             appFontFamily,
-		LogLevel:         appLogLevel,
-		SideBarWidth:     sideBarWidth,
-		SideBarCollapsed: sideBarCollapsed,
-		Theme:            appTheme,
-		ActiveProfile:    activeProfile,
+		Lang:          appLang,
+		Font:          appFontFamily,
+		LogLevel:      appLogLevel,
+		Theme:         appTheme,
+		ActiveProfile: activeProfile,
 	})
 }

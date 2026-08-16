@@ -18,21 +18,6 @@ import (
 // proxyTypes covers all common frp proxy types (used by the inline option row).
 var proxyTypes = []string{"tcp", "udp", "http", "https", "stcp", "xtcp", "tcpmux", "sudp"}
 
-// ===== 左栏（旧版）保留变量：现已改用顶部标签页，以下仅作兼容，不再参与布局 =====
-// Left-sidebar (legacy) vars: the UI now uses top tabs, so these are kept only for
-// prefs compatibility and no longer drive layout.
-var (
-	sideBarWidth      float32 = 400
-	sideBarCollapsed  bool    = false
-	sideBarDragging   bool    = false
-	sideBarDragOffset float32 = 0
-)
-
-const (
-	sideBarMinWidth float32 = 300
-	sideBarMaxWidth float32 = 720
-)
-
 // RootView 是 Shirei 即时模式的根视图，每帧重绘。
 // RootView is the Shirei immediate-mode root view, redrawn every frame.
 func RootView() {
@@ -527,7 +512,7 @@ func ToolsPanel() {
 					// 连通性测试：按钮单独一行，结果显示在按钮右侧。
 					// Connectivity: button on its own row, result shown to its right.
 					Container(Attrs(Row, CrossMid, Gap(8), Expand), func() {
-						if btn(T("tool_connectivity_test")) && !appState.netTest.testing {
+						if btn(T("tool_connectivity_test")) && !appState.netTest.testing.Load() {
 							triggerConnectivity()
 						}
 						if r := netConnResult(); r != "" {
@@ -537,7 +522,7 @@ func ToolsPanel() {
 					// 延迟测试：按钮单独一行，结果显示在按钮右侧。
 					// Latency: button on its own row, result shown to its right.
 					Container(Attrs(Row, CrossMid, Gap(8), Expand), func() {
-						if btn(T("tool_latency_test")) && !appState.netTest.testing {
+						if btn(T("tool_latency_test")) && !appState.netTest.testing.Load() {
 							triggerLatency()
 						}
 						if r := netLatencyTxt(); r != "" {

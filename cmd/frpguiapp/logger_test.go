@@ -30,8 +30,9 @@ func TestFileLogger_BasicAndLevels(t *testing.T) {
 	l.Record("raw-record") // Record 绕过级别，始终记录
 	l.Close()
 
-	date := time.Now().Format("2006-01-02")
-	path := filepath.Join(dir, date, "app.log")
+	month := time.Now().Format("2006-01")
+	day := time.Now().Format("2006-01-02")
+	path := filepath.Join(dir, month, "app-"+day+".log")
 	content := readFile(t, path)
 
 	for _, want := range []string{"[WARN] warned", "[ERROR] errored", "raw-record"} {
@@ -54,13 +55,12 @@ func TestFileLogger_DailyFolderAndDrain(t *testing.T) {
 	}
 	l.Close() // 必须排空通道后再返回
 
-	date := time.Now().Format("2006-01-02")
-	path := filepath.Join(dir, date, "frpc.log")
+	month := time.Now().Format("2006-01")
+	day := time.Now().Format("2006-01-02")
+	path := filepath.Join(dir, month, "frpc-"+day+".log")
 	content := readFile(t, path)
 	if cnt := strings.Count(content, "line"); cnt != 50 {
 		t.Errorf("expected 50 lines, got %d", cnt)
-	}
-	if !strings.Contains(content, "日志") { // 无关；占位避免误判
 	}
 }
 

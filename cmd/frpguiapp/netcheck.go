@@ -24,16 +24,24 @@ var netMu sync.Mutex
 // triggerConnectivity tests TCP connectivity to the server in the background and stores
 // the result in appState.netTest.
 func triggerConnectivity() {
-	if appState.netTest.testing {
+	// 用原子 CAS 作为「正在测试」守卫：连通性与延迟几乎同时触发时，只有一个能成功置位，
+	// 杜绝两者双双通过守卫并发执行（原 bool 标志在 netMu 外读写，存在数据竞争）。
+	// Atomic CAS as the in-progress guard: when connectivity and latency fire nearly together,
+	// only one wins the set, so both can't pass the guard and run concurrently (the old bool
+	// flag was read/written outside netMu — a data race).
+	if !appState.netTest.testing.CompareAndSwap(false, true) {
 		return
 	}
-	appState.netTest.testing = true
+	// 在启动 goroutine 前于主线程拷贝地址，避免在后台 goroutine 里读 appState.cfg
+	// （配置重载可能在主线程并发改写 cfg，产生数据竞争）。
+	// Copy the address on the main thread before spawning the goroutine, so the background
+	// goroutine never reads appState.cfg (a config reload could race on the main thread).
+	addr := net.JoinHostPort(appState.cfg.ServerAddr, strconv.Itoa(appState.cfg.ServerPort))
 	netMu.Lock()
 	appState.netTest.connResult = T("log_testing")
 	netMu.Unlock()
 	RequestNextFrame()
-	go func() {
-		addr := net.JoinHostPort(appState.cfg.ServerAddr, strconv.Itoa(appState.cfg.ServerPort))
+	go func(addr string) {
 		conn, err := net.DialTimeout("tcp", addr, 5*time.Second)
 		netMu.Lock()
 		if err != nil {
@@ -43,25 +51,24 @@ func triggerConnectivity() {
 			appState.netTest.connResult = T("log_connectivity_ok")
 		}
 		netMu.Unlock()
-		appState.netTest.testing = false
+		appState.netTest.testing.Store(false)
 		RequestNextFrame()
-	}()
+	}(addr)
 }
 
 // triggerLatency 在后台多次 TCP 建连取平均往返时延，结果写入 appState.netTest。
 // triggerLatency measures average RTT over several TCP connects in the background and
 // stores the result in appState.netTest.
 func triggerLatency() {
-	if appState.netTest.testing {
+	if !appState.netTest.testing.CompareAndSwap(false, true) {
 		return
 	}
-	appState.netTest.testing = true
+	addr := net.JoinHostPort(appState.cfg.ServerAddr, strconv.Itoa(appState.cfg.ServerPort))
 	netMu.Lock()
 	appState.netTest.latencyTxt = T("log_testing")
 	netMu.Unlock()
 	RequestNextFrame()
-	go func() {
-		addr := net.JoinHostPort(appState.cfg.ServerAddr, strconv.Itoa(appState.cfg.ServerPort))
+	go func(addr string) {
 		n := 5
 		var total time.Duration
 		ok := 0
@@ -87,9 +94,9 @@ func triggerLatency() {
 			appState.netTest.latencyTxt = Tf("log_latency_ok", avg)
 		}
 		netMu.Unlock()
-		appState.netTest.testing = false
+		appState.netTest.testing.Store(false)
 		RequestNextFrame()
-	}()
+	}(addr)
 }
 
 // netConnResult / netLatencyTxt 安全读取测试结果（主线程渲染用）。

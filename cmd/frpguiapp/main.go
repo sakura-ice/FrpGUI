@@ -12,9 +12,19 @@ package main
 
 import (
 	_ "embed"
+	"fmt"
+	"os"
+	"runtime"
+	"sync/atomic"
 
+	. "go.hasen.dev/shirei"
 	app "go.hasen.dev/shirei/app"
 )
+
+// framePanic 标记上一帧是否发生过 panic：发生后后续帧只渲染错误提示，避免反复崩溃刷屏。
+// framePanic marks whether the previous frame panicked; later frames then render only an error
+// notice instead of re-entering the full UI, preventing a panic spam loop.
+var framePanic atomic.Bool
 
 // iconPNG 为窗口图标源（标题栏/任务栏/Alt-Tab 显示）。通过 go:embed 内联到
 // 可执行文件，运行时无需依赖外部图标文件即可生效；Shirei 用 image 解码 PNG
@@ -136,5 +146,27 @@ func main() {
 		_ = frpc.Stop()
 		shutdownLogging()
 	}()
-	app.Run(RootView)
+	// 帧循环顶层兜底：任一帧回调 panic 时记录堆栈并跳过本帧，避免整个 GUI 崩溃；
+	// 置 framePanic 后后续帧只渲染错误提示，防止反复 panic 刷屏。
+	// Frame-loop top-level guard: on any per-frame callback panic, log the stack and skip
+	// the frame instead of crashing the GUI; once framePanic is set, later frames render a
+	// minimal error notice to avoid a panic spam loop.
+	app.Run(func() {
+		if framePanic.Load() {
+			Container(Attrs(Row, Expand, CrossMid, Pad(20)), func() {
+				Label("界面渲染出错（已记录到日志）。请重启程序。")
+			})
+			return
+		}
+		defer func() {
+			if r := recover(); r != nil {
+				framePanic.Store(true)
+				buf := make([]byte, 8192)
+				n := runtime.Stack(buf, false)
+				fmt.Fprintf(os.Stderr, "[FATAL] RootView panic: %v\n%s\n", r, buf[:n])
+				pushAppLogErr("界面渲染异常：" + fmt.Sprint(r))
+			}
+		}()
+		RootView()
+	})
 }

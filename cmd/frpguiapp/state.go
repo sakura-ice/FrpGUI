@@ -18,38 +18,38 @@ import (
 // appState 保存跨帧的应用状态。
 // appState holds application state that persists across frames.
 var appState = struct {
-	cfg           Config
-	loaded        bool
-	selected      int // 当前选中的代理规则索引（-1 表示未选）；用索引而非指针，避免切片扩容后指针悬空 / selected proxy index (-1 = none); index (not pointer) avoids dangling refs after slice growth
-	cfgName       string // 当前已加载配置的文件名（控制区第二行「已加载：」后面的内容） / Currently loaded config file name (content after "已加载：" in control panel row 2)
-	serverPortBuf string // 服务端端口的字符串缓冲（TextInput 只接受 *string） / String buffer for the server port (TextInput only accepts *string)
-	serverBuf     serverBuf // 服务端整数字段（连接池/心跳等）的字符串缓冲 / string buffers for server int fields (pool/heartbeat/etc.)
-	edit          proxyEdit
-	appLog        []string // 程序自身自检/事件日志（与 frpc 进程日志分离，始终显示在 GUI） / App's own self-check/event log, separate from frpc process logs
-	logLines []string // 合并后的日志行（程序日志 + frpc 日志），供选中复制 / merged log lines (app + frpc) for selection + copy
-	logGen   uint64    // 日志版本号：每次日志变更自增，LogPanel 据此判断是否需重建 logLines（避免每帧拷贝） / log version: bumped on every log change; LogPanel rebuilds logLines only when it changes
-	logSelA  int      // 选中行起点（行级选中）；-1 表示无选中 / selection anchor; -1 = none
-	logSelB  int      // 选中行终点 / selection focus
-	logDrag  bool     // 是否正在鼠标拖选日志行 / whether a log row drag-selection is in progress
-	logStick bool     // 日志是否处于「钉住底部」模式（用户上滑查看历史时取消，滚回底部恢复） / whether the log is pinned to the bottom (unpinned when the user scrolls up, re-pinned at bottom)
-	selfCheck     bool     // 启动自检是否已执行（仅首帧执行一次） / Whether the startup self-check has run (once, on the first frame)
-	activeTab    string   // 当前顶部标签页：server / proxy / tools / log / current top tab
-	profileNewBuf   string // 新建预设名输入缓冲 / new-profile name input buffer
-	profileRenameBuf string // 重命名预设名输入缓冲 / rename-profile name input buffer
-	netTest      netTestState // 连通性/延迟测试的状态与结果 / connectivity/latency test state + result
+	cfg              Config
+	loaded           bool
+	selected         int       // 当前选中的代理规则索引（-1 表示未选）；用索引而非指针，避免切片扩容后指针悬空 / selected proxy index (-1 = none); index (not pointer) avoids dangling refs after slice growth
+	cfgName          string    // 当前已加载配置的文件名（控制区第二行「已加载：」后面的内容） / Currently loaded config file name (content after "已加载：" in control panel row 2)
+	serverPortBuf    string    // 服务端端口的字符串缓冲（TextInput 只接受 *string） / String buffer for the server port (TextInput only accepts *string)
+	serverBuf        serverBuf // 服务端整数字段（连接池/心跳等）的字符串缓冲 / string buffers for server int fields (pool/heartbeat/etc.)
+	edit             proxyEdit
+	appLog           []string     // 程序自身自检/事件日志（与 frpc 进程日志分离，始终显示在 GUI） / App's own self-check/event log, separate from frpc process logs
+	logLines         []string     // 合并后的日志行（程序日志 + frpc 日志），供选中复制 / merged log lines (app + frpc) for selection + copy
+	logGen           uint64       // 日志版本号：每次日志变更自增，LogPanel 据此判断是否需重建 logLines（避免每帧拷贝） / log version: bumped on every log change; LogPanel rebuilds logLines only when it changes
+	logSelA          int          // 选中行起点（行级选中）；-1 表示无选中 / selection anchor; -1 = none
+	logSelB          int          // 选中行终点 / selection focus
+	logDrag          bool         // 是否正在鼠标拖选日志行 / whether a log row drag-selection is in progress
+	logStick         bool         // 日志是否处于「钉住底部」模式（用户上滑查看历史时取消，滚回底部恢复） / whether the log is pinned to the bottom (unpinned when the user scrolls up, re-pinned at bottom)
+	selfCheck        bool         // 启动自检是否已执行（仅首帧执行一次） / Whether the startup self-check has run (once, on the first frame)
+	activeTab        string       // 当前顶部标签页：server / proxy / tools / log / current top tab
+	profileNewBuf    string       // 新建预设名输入缓冲 / new-profile name input buffer
+	profileRenameBuf string       // 重命名预设名输入缓冲 / rename-profile name input buffer
+	netTest          netTestState // 连通性/延迟测试的状态与结果 / connectivity/latency test state + result
 }{
-	selected: -1,          // 默认未选中任何代理 / no proxy selected by default
-	edit:     proxyEdit{idx: -1},
-	activeTab: "server",   // 默认进入「服务端」标签页 / start on the Server tab
+	selected:  -1, // 默认未选中任何代理 / no proxy selected by default
+	edit:      proxyEdit{idx: -1},
+	activeTab: "server", // 默认进入「服务端」标签页 / start on the Server tab
 }
 
 // netTestState 保存连通性/延迟测试的最新结果与进行中标记。
 // netTestState holds the latest connectivity/latency test result and an in-progress flag.
 type netTestState struct {
-	testing  bool   // 是否正在测试（避免重复触发） / in progress (avoid duplicate triggers)
-	connResult string // 连通性测试结论文案 / connectivity verdict text
-	latencyMs  float64 // 延迟测试结果（毫秒） / latency result in milliseconds
-	latencyTxt string // 延迟测试结论文案 / latency verdict text
+	testing    atomic.Bool // 是否正在测试（原子 CAS 守卫，避免连通/延迟并发触发双双通过） / in progress (atomic CAS guard prevents both connectivity+latency triggers passing)
+	connResult string      // 连通性测试结论文案 / connectivity verdict text
+	latencyMs  float64     // 延迟测试结果（毫秒） / latency result in milliseconds
+	latencyTxt string      // 延迟测试结论文案 / latency verdict text
 }
 
 // formWidth 为当前标签页内容区表单的可用宽度（每帧由 RootView 按窗口宽度钳制）。
@@ -195,15 +195,15 @@ func uiFontAttrs() []AttrsFn {
 // string that TextInput requires. It identifies the proxied proxy by index (not pointer)
 // to avoid dangling references after the slice grows.
 type proxyEdit struct {
-	idx         int    // 当前桥接的代理索引（-1 表示无）；用于检测选中项切换 / proxied proxy index (-1 = none); detects selection change
-	localPort  string
-	remotePort string
+	idx              int // 当前桥接的代理索引（-1 表示无）；用于检测选中项切换 / proxied proxy index (-1 = none); detects selection change
+	localPort        string
+	remotePort       string
 	customDomainsBuf string // customDomains（逗号分隔）输入缓冲 / customDomains (comma-separated) buffer
 	allowUsersBuf    string // allowUsers（逗号分隔）输入缓冲 / allowUsers (comma-separated) buffer
 	pluginParamsBuf  string // 插件参数（每行 key=value）输入缓冲 / plugin params (one key=value per line) buffer
-	hcInterval  string // healthCheck.interval 缓冲 / healthCheck.interval buffer
-	hcTimeout   string // healthCheck.timeout 缓冲 / healthCheck.timeout buffer
-	hcMaxFailed string // healthCheck.maxFailed 缓冲 / healthCheck.maxFailed buffer
+	hcInterval       string // healthCheck.interval 缓冲 / healthCheck.interval buffer
+	hcTimeout        string // healthCheck.timeout 缓冲 / healthCheck.timeout buffer
+	hcMaxFailed      string // healthCheck.maxFailed 缓冲 / healthCheck.maxFailed buffer
 }
 
 // serverBuf 服务端整数字段（连接池/心跳/超时/admin 端口）的字符串缓冲，
@@ -211,12 +211,12 @@ type proxyEdit struct {
 // serverBuf holds string buffers for the server's integer fields (pool/heartbeat/timeout/
 // admin port), bridging ints to the string TextInput requires, like proxyEdit.
 type serverBuf struct {
-	poolCount          string
-	heartbeatInterval  string
-	heartbeatTimeout   string
-	dialServerTimeout  string
+	poolCount           string
+	heartbeatInterval   string
+	heartbeatTimeout    string
+	dialServerTimeout   string
 	dialServerKeepAlive string
-	adminPort          string
+	adminPort           string
 }
 
 // loadConfigBuffers 用当前 appState.cfg 回填所有字符串缓冲（服务端端口、服务端整数字段）。
