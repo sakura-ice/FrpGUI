@@ -40,6 +40,7 @@ FrpGUI 是 **frpc（frp 内网穿透客户端）的图形前端**：本身不实
 
 - **整份替换**走 `putConfig(cfg)`，**跨线程快照读取**走 `getConfig()`；二者均经 `cfgMu sync.RWMutex` 守护。
 - **单写者不变式**：所有原地字段改写（如 `appState.cfgName = ...`、`c.ServerPort = ...`）**必须发生在 GUI 主线程**（渲染帧或按钮回调内），彼此天然串行；后台 goroutine **只允许调用 `getConfig()` 取不可变快照，绝不持有或改写 `appState.cfg`**。
+- **快照是浅拷贝**：`getConfig()` 返回 `appState.cfg` 的值拷贝，但 `Proxies` 切片与 `PluginParams` / `Metadatas` 等 map 的**底层存储仍与主结构共享**。因此快照仅保证「顶层字段独立」，调用方必须把快照当作**只读**使用——既不要在后台 goroutine 里改写嵌套的代理/插件参数（会与主线程原地改写产生竞态），也不要把快照长期持有跨主线程改写。当前所有快照消费方（netcheck 取地址、diagnostics 取配置）均在主线程一次性使用，故无实际竞态；若未来新增「后台读取 + 主线程原地改写嵌套集合」的模式，须改为深拷贝或走 `putConfig`。
 - 启动 frpc 前、`SwitchProfile`、`LoadConfig`、导入配置均通过 `putConfig` 提交新配置。
 - 这套契约由测试（`cfg_test.go`）守护：`TestConfigAccessor` 反复并发读写不出现竞态。
 
@@ -67,7 +68,7 @@ FrpGUI 是 **frpc（frp 内网穿透客户端）的图形前端**：本身不实
 ## 7. 韧性 / 可观测
 
 - **崩溃可观测**：未捕获 panic（帧循环、`main` 启动期、后台 goroutine）落盘到 `logs/crash-<ts>-<seq>.log`（含构建信息与完整堆栈）；文件名带进程内序号，同一毫秒内多处同时崩溃互不覆盖。后台 goroutine 经 `recoverPanic` 拦下并落盘，不拖垮 GUI。
-- **诊断脱敏**：`redactConfig` 掩码 `token`/`secret`/`password`/`SK` 等字段展示值，不改动原文件；新增密钥字段须同步白名单。
+- **诊断脱敏**：`redactConfig` 掩码 `Auth.Token`/`OidcClientSecret`/`Admin.Pwd` 以及 `Proxy` 的 `SK`/`HTTPPwd`/`GroupKey`，并对 `PluginParams` 中命中凭据模式的键（由 `isSecretParamKey` 判定）一并掩码，不改动原文件；新增密钥字段须同步 `isSecretParamKey` 白名单（导出脱敏与清除凭据共用同一判定）。
 
 ## 8. 暂缓的高风险演进项（记录于此，非当前计划）
 

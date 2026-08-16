@@ -15,6 +15,24 @@
 // export stays clear-text or this clear misses them.
 package main
 
+import "regexp"
+
+// secretParamKeyRe 匹配「看起来像凭据」的插件参数键：大小写不敏感，且以「非字母数字」字符
+// （含下划线，RE2 的 \w 把下划线算作单词字符，故不能用 \b）作为边界，避免误伤 task / disk
+// 等词，同时让 plugin_password / api_key / my_sk 等正常命中。
+// redactConfig（导出脱敏）与 clearSecretsInConfig（清除凭据）共用同一判定，保证二者对
+// 代理插件参数（plugin_password / plugin_token / plugin_sk 等）的处置一致。
+// secretParamKeyRe matches plugin-param keys that look like credentials: case-insensitive, with
+// a non-alphanumeric (including underscore — RE2's \w counts underscore as a word char, so \b
+// can't be used) boundary so task/disk aren't hit while plugin_password / api_key / my_sk match.
+var secretParamKeyRe = regexp.MustCompile(`(?i)(?:^|[^a-zA-Z0-9])(password|passwd|pwd|secret|token|credential|cred|auth|sk|key)(?:[^a-zA-Z0-9]|$)`)
+
+// isSecretParamKey 报告某插件参数键是否为凭据键。
+// isSecretParamKey reports whether a plugin-param key is a credential key.
+func isSecretParamKey(key string) bool {
+	return secretParamKeyRe.MatchString(key)
+}
+
 // clearSecretsInConfig 把配置中的敏感字段置空（保留结构与其余字段）。
 // clearSecretsInConfig blanks the config's sensitive fields (structure and other fields kept).
 func clearSecretsInConfig(c *Config) {
@@ -25,6 +43,14 @@ func clearSecretsInConfig(c *Config) {
 		c.Proxies[i].SK = ""
 		c.Proxies[i].HTTPPwd = ""
 		c.Proxies[i].GroupKey = ""
+		// 代理插件参数中的凭据键（与 isSecretParamKey 同步）一并清空。
+		// Credential keys inside proxy plugin params (in sync with isSecretParamKey) are
+		// blanked too.
+		for k := range c.Proxies[i].PluginParams {
+			if isSecretParamKey(k) {
+				c.Proxies[i].PluginParams[k] = ""
+			}
+		}
 	}
 }
 

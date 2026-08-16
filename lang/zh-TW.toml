@@ -252,3 +252,6 @@ confirm_ok = "確定"
 confirm_cancel = "取消"
 confirm_msg_clear_active = "此操作將清空目前預設中的 token/密碼等敏感欄位，且不可撤銷。確定繼續？"
 confirm_msg_clear_all = "此操作將清空全部預設中的 token/密碼等敏感欄位，且不可撤銷。確定繼續？"
+
+# file picker traversal error (phase 4 fix)
+io_error_traversal = "路徑非法：檔名不能包含目錄跳轉"

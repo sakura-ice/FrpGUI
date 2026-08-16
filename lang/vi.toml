@@ -234,3 +234,6 @@ confirm_ok = "OK"
 confirm_cancel = "Cancel"
 confirm_msg_clear_active = "This will blank the token/password and other secrets in the current profile. This cannot be undone. Continue?"
 confirm_msg_clear_all = "This will blank the token/password and other secrets in ALL profiles. This cannot be undone. Continue?"
+
+# file picker traversal error (phase 4 fix)
+io_error_traversal = "Invalid path: filename cannot contain directory traversal"

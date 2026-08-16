@@ -47,10 +47,18 @@ lint:
 	@echo ">> golangci-lint"
 	@golangci-lint run $(PKG) || echo "golangci-lint not installed locally; CI runs it"
 
+# govulncheck：依赖漏洞扫描。默认直接失败（不再吞掉结果）；若工具不可用则给出明确提示
+# 而非静默跳过——漏洞扫描的结果必须可见。本目标刻意不纳入 `ci`，避免本地离线/零日噪声
+# 阻断日常开发；但 CI 的 supply-chain 作业会运行它，并将结果作为制品上传、在发布分支上阻断。
+# govulncheck: dependency vulnerability scan. Fails on findings by default (no longer swallows
+# results); if the tool is unavailable it says so explicitly instead of silently skipping — the
+# scan's outcome must be visible. Deliberately NOT in `ci` so offline/zero-day noise doesn't
+# block daily dev; CI's supply-chain job runs it, uploads results as an artifact, and fails
+# release branches on findings.
 .PHONY: govulncheck
 govulncheck:
 	@echo ">> govulncheck"
-	@$(GO) run golang.org/x/vuln/cmd/govulncheck@latest ./... || echo "govulncheck unavailable; skipping"
+	@$(GO) run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
 # build-all: 纯 Go 跨平台构建（CGO_ENABLED=0，见 tools/build.go）。
 # build-all: pure-Go cross builds (CGO_ENABLED=0, see tools/build.go).

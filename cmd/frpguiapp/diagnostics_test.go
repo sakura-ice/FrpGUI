@@ -147,3 +147,76 @@ func TestBuildInfoText(t *testing.T) {
 		}
 	}
 }
+
+// pluginSecretConfig 构造一份含「带密钥的插件参数」的代理，用于验证脱敏覆盖 PluginParams。
+// pluginSecretConfig builds a proxy whose plugin params carry credentials, to verify redaction
+// reaches PluginParams.
+func pluginSecretConfig() Config {
+	return Config{
+		ServerAddr: "host",
+		Proxies: []Proxy{
+			{
+				Name:   "web",
+				Type:   "http",
+				Plugin: "static_file",
+				PluginParams: map[string]string{
+					"plugin_password": "hunter2",
+					"plugin_token":    "tok123",
+					"plugin_sk":       "skval",
+					"localPath":       "/srv", // 非密钥，须保留 / non-secret, must survive
+				},
+			},
+		},
+	}
+}
+
+// TestRedactConfigPluginParams 验证插件参数中的凭据键被掩码、非密钥键保留、原配置不被改动。
+// TestRedactConfigPluginParams verifies credential plugin-param keys are masked, non-secret keys
+// survive, and the original config is untouched.
+func TestRedactConfigPluginParams(t *testing.T) {
+	orig := pluginSecretConfig()
+	red := redactConfig(orig)
+	pp := red.Proxies[0].PluginParams
+	for _, k := range []string{"plugin_password", "plugin_token", "plugin_sk"} {
+		if pp[k] != redactedMask {
+			t.Errorf("plugin param %q not redacted: %q", k, pp[k])
+		}
+	}
+	if pp["localPath"] != "/srv" {
+		t.Errorf("non-secret plugin param mutated: %v", pp)
+	}
+	// 原配置未被改动 / original untouched
+	if orig.Proxies[0].PluginParams["plugin_password"] != "hunter2" {
+		t.Errorf("original plugin param mutated: %v", orig.Proxies[0].PluginParams)
+	}
+}
+
+// TestExportDiagnosticsNoPluginLeak 验证导出包不会明文泄漏插件参数中的凭据。
+// TestExportDiagnosticsNoPluginLeak verifies the export bundle never leaks plugin-param secrets.
+func TestExportDiagnosticsNoPluginLeak(t *testing.T) {
+	putConfig(pluginSecretConfig())
+	dest := filepath.Join(t.TempDir(), "diag.zip")
+	if err := exportDiagnostics(dest); err != nil {
+		t.Fatalf("exportDiagnostics: %v", err)
+	}
+	zr, err := zip.OpenReader(dest)
+	if err != nil {
+		t.Fatalf("open zip: %v", err)
+	}
+	defer zr.Close()
+	for _, f := range zr.File {
+		if f.Name != "frpc.redacted.toml" {
+			continue
+		}
+		rc, _ := f.Open()
+		buf := make([]byte, 1<<16)
+		n, _ := rc.Read(buf)
+		rc.Close()
+		content := string(buf[:n])
+		for _, leak := range []string{"hunter2", "tok123", "skval"} {
+			if strings.Contains(content, leak) {
+				t.Errorf("frpc.redacted.toml leaks plugin secret %q:\n%s", leak, content)
+			}
+		}
+	}
+}

@@ -46,6 +46,15 @@ func main() {
 	defer func() {
 		if r := recover(); r != nil {
 			writeCrashLog("main", r)
+			// 兜底清理：即使 panic 发生在下方退出清理 defer 注册之前（如初始化期），
+			// 也先停掉 frpc 子进程（避免孤儿进程占用端口）、冲刷并关闭日志器（避免丢日志），
+			// 再退出。frpc.Stop 与 shutdownLogging 均幂等，与 Run 返回后的正常清理互不冲突。
+			// Fallback cleanup: even if the panic fired before the exit-cleanup defer below was
+			// registered (e.g. during init), stop the frpc child (no orphan holding ports) and
+			// flush/close the loggers (no lost logs) before exiting. Both are idempotent and
+			// coexist with the normal post-Run cleanup.
+			_ = frpc.Stop()
+			shutdownLogging()
 			os.Exit(1)
 		}
 	}()

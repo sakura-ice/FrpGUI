@@ -13,6 +13,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -85,16 +86,58 @@ func ensureProfileFile(name string) {
 	_ = SaveConfig(profileFilePath(name), DefaultConfig())
 }
 
-// sanitizeProfileName 规整预设名：去除首尾空白、禁止路径分隔符、限制长度。
-// sanitizeProfileName normalizes a profile name: trims spaces, forbids path separators,
-// and caps length.
+// profileNameUnsafe 匹配预设名中不允许的字符；仅保留字母/数字/下划线/点/连字符。
+// 相比「只剔除 / \ ..」，白名单可一并消除 Windows 驱动器号（C:foo → Cfoo）、控制字符等，
+// 杜绝 filepath.Join(profileDir, name+".toml") 解析异常。
+// profileNameUnsafe matches characters disallowed in a profile name; only letters/digits/
+// underscore/dot/hyphen survive. Unlike "just strip / \ ..", a whitelist also neutralizes
+// Windows drive letters (C:foo → Cfoo) and control chars, preventing odd filepath.Join results.
+var profileNameUnsafe = regexp.MustCompile(`[^A-Za-z0-9_.-]`)
+
+// windowsReservedDevices 是 Windows 保留设备名（无扩展名时），用作预设基名会在
+// os.Create 上行为异常，故一律拒绝。
+// windowsReservedDevices are Windows reserved device names (without extension); using one as a
+// profile basename makes os.Create misbehave, so they're rejected outright.
+var windowsReservedDevices = map[string]bool{
+	"CON": true, "PRN": true, "AUX": true, "NUL": true,
+	"COM1": true, "COM2": true, "COM3": true, "COM4": true, "COM5": true,
+	"COM6": true, "COM7": true, "COM8": true, "COM9": true,
+	"LPT1": true, "LPT2": true, "LPT3": true, "LPT4": true, "LPT5": true,
+	"LPT6": true, "LPT7": true, "LPT8": true, "LPT9": true,
+}
+
+// sanitizeProfileName 规整预设名：白名单过滤、限制长度、拒绝 Windows 保留设备名。
+// sanitizeProfileName normalizes a profile name: whitelist filtering, length cap, and rejection
+// of Windows reserved device names.
 func sanitizeProfileName(name string) string {
 	name = strings.TrimSpace(name)
-	name = strings.ReplaceAll(name, "/", "")
-	name = strings.ReplaceAll(name, "\\", "")
+	name = profileNameUnsafe.ReplaceAllString(name, "")
+	// 折叠 ".." 路径成分（白名单保留了点以支持 prod.v2 这类合法名，但 ".." 必须消除，
+	// 否则 "../x" 经白名单后变成 "..x" 仍可能被误解；与历史行为一致）。
+	// Collapse ".." path components (the whitelist keeps dots so legit names like prod.v2
+	// survive, but ".." must go — otherwise "../x" becomes "..x" and stays ambiguous; matches
+	// historical behavior).
 	name = strings.ReplaceAll(name, "..", "")
+	if name == "" {
+		return ""
+	}
 	if len(name) > 64 {
 		name = name[:64]
+	}
+	// 去掉尾随点号（Windows 文件名尾点无效），再判空。
+	// Drop trailing dots (invalid as a Windows filename suffix), then re-check empty.
+	name = strings.TrimRight(name, ".")
+	if name == "" {
+		return ""
+	}
+	// 无扩展名时拒绝 Windows 保留设备名。
+	// Reject Windows reserved device names when there's no extension.
+	base := name
+	if i := strings.LastIndexByte(base, '.'); i >= 0 {
+		base = base[:i]
+	}
+	if windowsReservedDevices[strings.ToUpper(base)] {
+		return ""
 	}
 	return name
 }

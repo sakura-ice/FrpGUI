@@ -27,16 +27,6 @@ jobs:
         with:
           version: latest
           args: --timeout=5m
-      # govulncheck 仅作信息性上报，不阻断流水线：当前发现的依赖告警均「不可达」
-      # （代码未调用到漏洞路径），stdlib 的 encoding/xml 已由 CI 的 1.26.x 最新补丁清除。
-      # 详见发布说明；后续若需硬性拦截可去掉末尾的 `|| true`。
-      # govulncheck is informational only (does not fail the pipeline): current dependency
-      # advisories are unreachable from our code, and the stdlib encoding/xml issue is cleared
-      # by CI's latest 1.26.x patch. Drop the trailing `|| true` to enforce strictly.
-      - name: govulncheck
-        run: |
-          go install golang.org/x/vuln/cmd/govulncheck@latest
-          govulncheck ./... || true
 
   # 竞态 + 多平台测试。
   # Race detector + multi-platform tests.
@@ -80,6 +70,33 @@ jobs:
           cache: true
       - name: go run ./tools ${{ matrix.target }}
         run: go run ./tools ${{ matrix.target }}
+
+  # 依赖漏洞扫描：运行 govulncheck 并把结果作为制品上传，确保漏洞可见。
+  # 默认 continue-on-error（仅暴露、不强阻断日常 CI）；在发布分支上请把该作业设为必需
+  # （去掉 continue-on-error）以硬性拦截已知可达漏洞。
+  # Dependency vulnerability scan: run govulncheck and upload the report as an artifact so
+  # findings are visible. Default continue-on-error (surfaced, not blocking daily CI); on
+  # release branches mark this job required (drop continue-on-error) to hard-fail on reachable
+  # advisories.
+  vuln-scan:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: true
+      - name: govulncheck
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          govulncheck ./... | tee govulncheck.txt
+      - name: Upload vuln report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: govulncheck-report
+          path: govulncheck.txt
 
   # 供应链透明度：生成 SBOM 并对构建产物计算校验和（信息性，上传为产物）。
   # 真实签名（Windows Authenticode / macOS 公证 / Linux GPG）需要证书/账号等外部密钥，

@@ -23,7 +23,11 @@ jobs:
     image: golang:1.26
     steps:
       - run: make ci
-      - run: go install golang.org/x/vuln/cmd/govulncheck@latest && govulncheck ./... || true
+      # 漏洞扫描：运行 govulncheck，发现可达漏洞时直接失败（结果可见）。日常开发靠 github
+      # 主流水线；此处为 Gitee 镜像的 best-effort 二次把关。
+      # Vuln scan: run govulncheck; fails on reachable findings (visible outcome). The primary
+      # gate is the GitHub pipeline; this is a best-effort mirror check on Gitee.
+      - run: go install golang.org/x/vuln/cmd/govulncheck@latest && govulncheck ./...
   # 供应链透明度：构建 + SBOM + 校验和（Gitee 无通用制品上传动作，仅生成产物供自行归档）。
   # Supply-chain transparency: build + SBOM + checksums (Gitee has no universal artifact-upload
   # action; artifacts are produced for your own archival).

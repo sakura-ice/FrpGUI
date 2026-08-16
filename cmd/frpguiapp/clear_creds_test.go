@@ -107,3 +107,69 @@ func TestClearCredentialsAll(t *testing.T) {
 		}
 	}
 }
+
+// TestClearCredentialsPluginParams 验证插件参数中的凭据键被清空、非密钥键保留。
+// TestClearCredentialsPluginParams verifies credential plugin-param keys are blanked while
+// non-secret keys survive.
+func TestClearCredentialsPluginParams(t *testing.T) {
+	dir := t.TempDir()
+	profileDir = dir
+	activeProfile = "default"
+	c := DefaultConfig()
+	c.Proxies = []Proxy{{
+		Name:         "web",
+		Type:         "http",
+		Plugin:       "static_file",
+		PluginParams: map[string]string{"plugin_password": "hunter2", "plugin_token": "t", "localPath": "/srv"},
+	}}
+	if err := SaveConfig(profileFilePath("default"), c); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ClearCredentialsProfile("default"); err != nil {
+		t.Fatal(err)
+	}
+	re, _, _ := LoadConfig(profileFilePath("default"))
+	pp := re.Proxies[0].PluginParams
+	if pp["plugin_password"] != "" || pp["plugin_token"] != "" {
+		t.Errorf("plugin credentials not cleared: %v", pp)
+	}
+	if pp["localPath"] != "/srv" {
+		t.Errorf("non-secret plugin param wrongly cleared: %v", pp)
+	}
+}
+
+// TestIsSecretParamKey 验证凭据键判定：命中常见密钥键、不误伤 localPath/task_name 等。
+// TestIsSecretParamKey verifies the credential-key matcher: hits common secret keys, no
+// false positives on localPath/task_name etc.
+func TestIsSecretParamKey(t *testing.T) {
+	secret := []string{"plugin_password", "plugin_token", "api_key", "auth", "credential", "my_sk", "secret_key"}
+	plain := []string{"localPath", "remote_port", "local_ip", "task_name", "disk_path", "mykeyboard", "httpPwd"}
+	for _, k := range secret {
+		if !isSecretParamKey(k) {
+			t.Errorf("should be secret: %q", k)
+		}
+	}
+	for _, k := range plain {
+		if isSecretParamKey(k) {
+			t.Errorf("false positive: %q", k)
+		}
+	}
+}
+
+// TestSanitizeFileName 验证文件名净化：剥离目录成分与 ".."，杜绝穿越。
+// TestSanitizeFileName verifies filename sanitization strips directory parts and "..".
+func TestSanitizeFileName(t *testing.T) {
+	cases := map[string]string{
+		"../../evil": "evil",
+		"a/b/c":      "c",
+		"../x.toml":  "x.toml",
+		"normal.txt": "normal.txt",
+		"dir\\sub":   "sub",
+		"/abs/path":  "path",
+	}
+	for in, want := range cases {
+		if got := sanitizeFileName(in); got != want {
+			t.Errorf("sanitizeFileName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

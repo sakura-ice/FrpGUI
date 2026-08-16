@@ -30,11 +30,30 @@ import (
 // (the popup renders every frame in RootView, clicks run on the main thread) — no concurrency.
 var (
 	ioPickerOpen  bool
-	ioPickerKind  string // "import" | "export"
+	ioPickerKind  string // "import" | "export" | "diag"
 	ioPickerDir   string
 	ioPickerName  string
 	ioPickerError string
+
+	// ioPickerListCache / ioPickerListDir 缓存当前目录的列表，避免每帧 os.ReadDir（exe 目录
+	// 含大量 DLL 时会造成 UI 卡顿）。仅在进入子目录/返回上级/重新打开时失效重读。
+	// ioPickerListCache / ioPickerListDir cache the current directory listing so we don't call
+	// os.ReadDir every frame (which would stutter when the exe dir holds many DLLs). The cache is
+	// invalidated only on navigation or re-open.
+	ioPickerListCache []fsEntry
+	ioPickerListDir   string
 )
+
+// sanitizeFileName 净化用户输入的文件名：filepath.Base 剥离任何目录成分与 ".."，再去掉
+// 残留的路径分隔符，确保 filepath.Join(dir, name) 不会逃出 dir（防穿越）。
+// sanitizeFileName cleans a user-typed filename: filepath.Base strips any directory parts and
+// "..", then any leftover separators are removed so filepath.Join(dir, name) can't escape dir.
+func sanitizeFileName(name string) string {
+	name = filepath.Base(name)
+	name = strings.ReplaceAll(name, "/", "")
+	name = strings.ReplaceAll(name, "\\", "")
+	return name
+}
 
 // fsEntry 是目录列表中的一项。
 // fsEntry is one item in the directory listing.
@@ -57,6 +76,7 @@ func openIOPicker(kind string) {
 		dir = filepath.Dir(exe)
 	}
 	ioPickerDir = dir
+	ioPickerListDir = "" // 失效缓存，首帧重新读取 / invalidate cache; re-read on first frame
 	ioPickerOpen = true
 }
 
@@ -90,6 +110,19 @@ func ioPickerList(dir string) []fsEntry {
 	return append(dirs, files...)
 }
 
+// ioPickerCachedList 返回目录列表；仅当目录与上一次不同（导航/重新打开）时才重读，
+// 否则返回缓存，避免每帧 os.ReadDir 在文件多的目录造成 UI 卡顿。
+// ioPickerCachedList returns the directory listing; it only re-reads when the dir differs from
+// the last call (navigation / re-open), otherwise serves the cache — avoiding a per-frame
+// os.ReadDir stutter in file-heavy directories.
+func ioPickerCachedList(dir string) []fsEntry {
+	if dir != ioPickerListDir {
+		ioPickerListDir = dir
+		ioPickerListCache = ioPickerList(dir)
+	}
+	return ioPickerListCache
+}
+
 // ioPickerConfirm 按当前模式确认选择：导入须为已存在的文件；导出自动补 .toml 后缀，再交给
 // handleIO 应用（与主线程同源，安全）。
 // ioPickerConfirm applies the choice per mode: import requires an existing file; export appends
@@ -100,7 +133,27 @@ func ioPickerConfirm() {
 		ioPickerError = T("io_error_empty")
 		return
 	}
+	// 净化文件名（剥离任何路径成分与 ".."），再与当前目录拼接，避免写入/读取目录外文件。
+	// Sanitize the filename (strip any path parts and "..") before joining with the current dir,
+	// so we never write/read outside the directory.
+	name = sanitizeFileName(name)
+	if name == "" {
+		ioPickerError = T("io_error_empty")
+		return
+	}
 	path := filepath.Join(ioPickerDir, name)
+	// 防御性二次校验：解析后的绝对路径必须仍位于当前目录内（防穿越）。由于 name 已无分隔符，
+	// 正常情况必然成立；此处仅兜底极端边界。
+	// Defense-in-depth: the resolved absolute path must still sit inside the current dir. Because
+	// name has no separators, this always holds normally; it guards only exotic edge cases.
+	if abs, err := filepath.Abs(path); err == nil {
+		if dirAbs, err := filepath.Abs(ioPickerDir); err == nil {
+			if abs != dirAbs && !strings.HasPrefix(abs, dirAbs+string(os.PathSeparator)) {
+				ioPickerError = T("io_error_traversal")
+				return
+			}
+		}
+	}
 	if ioPickerKind == "import" {
 		info, err := os.Stat(path)
 		if err != nil || info.IsDir() {
@@ -210,7 +263,7 @@ func ioPickerPopup() {
 				fillBg(Th.RowBgA), Corners(4), Clip), func() {
 				ScrollOnInput()
 				ScrollBars()
-				for _, e := range ioPickerList(ioPickerDir) {
+				for _, e := range ioPickerCachedList(ioPickerDir) {
 					entry := e // 捕获循环变量，供点击回调使用
 					label := e.name
 					if e.isDir {
