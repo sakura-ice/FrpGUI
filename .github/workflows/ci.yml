@@ -80,3 +80,42 @@ jobs:
           cache: true
       - name: go run ./tools ${{ matrix.target }}
         run: go run ./tools ${{ matrix.target }}
+
+  # 供应链透明度：生成 SBOM 并对构建产物计算校验和（信息性，上传为产物）。
+  # 真实签名（Windows Authenticode / macOS 公证 / Linux GPG）需要证书/账号等外部密钥，
+  # 本仓库不内置，仅在 CI secrets 就绪时启用下方「签名」注释步骤。
+  # Supply-chain transparency: generate an SBOM and checksum the build artifacts (informational,
+  # uploaded as artifacts). Real signing (Authenticode / notarization / GPG) needs external
+  # certs/accounts this repo doesn't hold; enable the commented "signing" steps once CI secrets
+  # are configured.
+  supply-chain:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: true
+      - name: Build linux + windows
+        run: |
+          go run ./tools linux
+          go run ./tools windows
+      - name: Generate SBOM
+        run: go run ./tools sbom sbom.json
+      - name: Checksum artifacts
+        run: sha256sum FrpGUI FrpGUI.exe sbom.json > checksums.sha256
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: frpgui-release-artifacts
+          path: |
+            FrpGUI
+            FrpGUI.exe
+            sbom.json
+            checksums.sha256
+      # 真实签名（启用前需配置对应 CI secret）：
+      # Real signing (requires the corresponding CI secret before enabling):
+      # - Windows Authenticode: osslsigncode 配合 ${{ secrets.CODESIGN_P12 }} + 密码
+      # - macOS 公证: notarytool 配合 ${{ secrets.APPLE_ID }}/APPLE_PASSWORD/APPLE_TEAM_ID
+      # - Linux GPG: gpg --detach-sign 配合 ${{ secrets.GPG_PRIVATE_KEY }}

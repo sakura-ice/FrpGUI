@@ -64,3 +64,21 @@ build-all:
 .PHONY: build-darwin
 build-darwin:
 	$(GO) run ./tools darwin
+
+# sbom: 生成软件物料清单（CycloneDX 1.5 JSON，无需外部工具，仅依赖 `go list`）。
+# 供应链透明度：列出本模块与全部依赖模块及其版本/替换；可用于 vuln 扫描与合规归档。
+# sbom: generate a Software Bill of Materials (CycloneDX 1.5 JSON, no external tooling, only
+# `go list`). Supply-chain transparency: lists the main module and every dependency with version/
+# replace — feeds vuln scanning and compliance archival.
+.PHONY: sbom
+sbom:
+	@echo ">> generate SBOM"
+	$(GO) run ./tools sbom sbom.json
+
+# supply-chain: 构建 + SBOM + 校验和（本地复核 CI 的供应链步骤）。
+# supply-chain: build + SBOM + checksums (reproduce CI's supply-chain step locally).
+.PHONY: supply-chain
+supply-chain: build-all sbom
+	@echo ">> checksum artifacts"
+	@sha256sum FrpGUI FrpGUI.exe sbom.json > checksums.sha256 2>/dev/null || true
+	@echo "checksums -> checksums.sha256"

@@ -36,6 +36,19 @@ func main() {
 	if len(os.Args) > 1 {
 		target = os.Args[1]
 	}
+	// sbom 子命令走独立的 SBOM 生成逻辑（见 sbom.go），不参与交叉构建。
+	// The sbom subcommand delegates to the SBOM generator (sbom.go), not the cross-build.
+	if target == "sbom" {
+		out := "sbom.json"
+		if len(os.Args) > 2 {
+			out = os.Args[2]
+		}
+		if err := runSBOM(out); err != nil {
+			fmt.Fprintf(os.Stderr, "SBOM 生成失败 / SBOM failed: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
 	goos := target
 	if goos == "" {
 		goos = runtime.GOOS

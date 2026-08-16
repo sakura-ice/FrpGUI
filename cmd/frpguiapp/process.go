@@ -122,6 +122,15 @@ func (m *FrpcManager) Start(configPath string) error {
 		return err
 	}
 
+	// 启动前做一次完整性自检（仅告警、不阻断：允许用户自行更新 frpc）。若部署侧随 frpc
+	// 提供了 frpc.sha256 基准且二进制与之不符，说明可能被替换或损坏，记入日志以便溯源。
+	// Pre-launch integrity self-check (warn only, never blocks — the user may have updated
+	// frpc). A baseline shipped as frpc.sha256 that doesn't match signals tampering or
+	// corruption; we log it for traceability rather than refuse to start.
+	if ig := CheckFRPCIntegrity(); ig.HasPin && !ig.Matched {
+		pushAppLog(Tf("log_frpc_integrity_warn", ig.Path))
+	}
+
 	cmd := exec.Command(bin, "-c", configPath)
 	hideConsole(cmd) // Windows 下阻止 frpc 弹出独立控制台窗口 / On Windows, prevent frpc from spawning its own console window
 	stdout, err := cmd.StdoutPipe()

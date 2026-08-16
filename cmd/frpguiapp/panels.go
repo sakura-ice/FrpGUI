@@ -94,6 +94,7 @@ func RootView() {
 	aboutPopup()
 	fontPickerPopup()
 	ioPickerPopup()
+	confirmPopup()
 }
 
 // TabBar 顶部标签页：服务端 / 代理 / 工具 / 日志。
@@ -565,6 +566,52 @@ func ToolsPanel() {
 					if btn(T("tool_export_diag")) {
 						triggerExportDiagnostics()
 					}
+				})
+			})
+
+			// 安全 / security
+			Container(Attrs(Expand, Gap(8)), func() {
+				Label(T("tool_security"), FontWeight(WeightBold))
+				Container(Attrs(Gap(8), Expand), func() {
+					// frpc 完整性校验：按钮单独一行，结果（哈希或告警）显示在按钮右侧。
+					// frpc integrity: button on its own row, result (hash or warning) to its right.
+					Container(Attrs(Row, CrossMid, Gap(8), Expand), func() {
+						if btn(T("tool_frpc_check")) {
+							ig := CheckFRPCIntegrity()
+							appState.frpcInteg = frpcIntegrityText(ig)
+							if ig.HasPin && !ig.Matched {
+								pushAppLog(Tf("log_frpc_integrity_warn", ig.Path))
+							}
+						}
+						if appState.frpcInteg != "" {
+							Label(appState.frpcInteg, TextColorVec(Th.TextSecondary))
+						}
+					})
+					Label(T("tool_frpc_check_hint"), TextColorVec(Th.TextSecondary))
+					// 清除凭据：按钮单独一行；破坏性操作经确认弹窗二次确认。
+					// Clear credentials: buttons on one row; destructive ops go through a confirm dialog.
+					Label(T("tool_clear_creds_hint"), TextColorVec(Th.TextSecondary))
+					Container(Attrs(Row, CrossMid, Gap(8)), func() {
+						if btn(T("tool_clear_creds")) {
+							openConfirm(T("confirm_msg_clear_active"), func() {
+								if _, err := ClearCredentialsProfile(activeProfile); err != nil {
+									pushAppLogErr(Tf("log_clear_creds_fail", err.Error()))
+								} else {
+									pushAppLog(T("log_cleared_creds"))
+								}
+							})
+						}
+						if btn(T("tool_clear_creds_all")) {
+							openConfirm(T("confirm_msg_clear_all"), func() {
+								n, err := ClearCredentialsAll()
+								if err != nil {
+									pushAppLogErr(Tf("log_clear_creds_fail", err.Error()))
+								} else {
+									pushAppLog(Tf("log_cleared_creds_all", n))
+								}
+							})
+						}
+					})
 				})
 			})
 		})

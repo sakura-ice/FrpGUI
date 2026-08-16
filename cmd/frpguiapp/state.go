@@ -84,6 +84,7 @@ var appState = struct {
 	profileNewBuf    string       // 新建预设名输入缓冲 / new-profile name input buffer
 	profileRenameBuf string       // 重命名预设名输入缓冲 / rename-profile name input buffer
 	netTest          netTestState // 连通性/延迟测试的状态与结果 / connectivity/latency test state + result
+	frpcInteg        string       // frpc 完整性校验结果文案（工具页展示，主线程读写） / frpc integrity check result text (Tools panel; main-thread only)
 }{
 	selected:  -1, // 默认未选中任何代理 / no proxy selected by default
 	edit:      proxyEdit{idx: -1},

@@ -55,5 +55,9 @@ profiles/
 coverage.out
 coverage.html
 
+# ===== 供应链产物（SBOM / 校验和，由 `make sbom` / `make supply-chain` 生成） =====
+sbom.json
+checksums.sha256
+
 # ===== WorkBuddy 项目数据（不入库） =====
 .workbuddy/
