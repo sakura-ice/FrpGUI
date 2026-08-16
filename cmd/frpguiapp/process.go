@@ -146,14 +146,23 @@ func (m *FrpcManager) Start(configPath string) error {
 	m.mu.Unlock()
 	m.setStatus("running", "")
 
-	// 两个 goroutine 分别读取 stdout / stderr 并推送日志
-	// Two goroutines read stdout / stderr respectively and push logs.
-	go m.pump(stdout)
-	go m.pump(stderr)
+	// 两个 goroutine 分别读取 stdout / stderr 并推送日志；各自 recover，避免泵出错时
+	// 拖垮整个 GUI 进程（崩溃堆栈由 writeCrashLog 落盘）。
+	// Two goroutines read stdout / stderr respectively and push logs; each recovers so a pump
+	// error can't take down the whole GUI (the stack is persisted by writeCrashLog).
+	go func() {
+		defer recoverPanic("frpc.pump")
+		m.pump(stdout)
+	}()
+	go func() {
+		defer recoverPanic("frpc.pump")
+		m.pump(stderr)
+	}()
 
 	// 等待进程退出，更新运行状态
 	// Wait for the process to exit and update the run status.
 	go func() {
+		defer recoverPanic("frpc.wait")
 		err := cmd.Wait()
 		m.mu.Lock()
 		m.running = false

@@ -29,6 +29,13 @@ func triggerExport() {
 	pendingIO = "export"
 }
 
+// triggerExportDiagnostics 标记需要在主线程打开「导出诊断信息包」选择器（保存为 .zip）。
+// triggerExportDiagnostics flags that the "export diagnostics bundle" picker (.zip) should open
+// on the main thread.
+func triggerExportDiagnostics() {
+	pendingIO = "diag"
+}
+
 // handleIO 在主线程应用一次文件选择结果（导入或导出）。
 // handleIO applies one file-selection result (import or export) on the main thread.
 func handleIO(r ioResult) {
@@ -46,7 +53,7 @@ func handleIO(r ioResult) {
 			pushAppLogErr(Tf("status_import_failed", err.Error()))
 			return
 		}
-		appState.cfg = cfg
+		putConfig(cfg)
 		appState.serverPortBuf = portDisplay(cfg.ServerPort)
 		loadConfigBuffers()
 		appState.selected = -1
@@ -65,6 +72,12 @@ func handleIO(r ioResult) {
 		}
 		appState.cfgName = filepath.Base(p)
 		pushAppLog(Tf("log_exported", p))
+	case "diag":
+		if err := exportDiagnostics(r.path); err != nil {
+			pushAppLogErr(Tf("log_diag_fail", err.Error()))
+			return
+		}
+		pushAppLog(Tf("log_diag_exported", r.path))
 	}
 }
 

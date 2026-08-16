@@ -14,7 +14,6 @@ import (
 	_ "embed"
 	"fmt"
 	"os"
-	"runtime"
 	"sync/atomic"
 
 	. "go.hasen.dev/shirei"
@@ -39,6 +38,18 @@ var framePanic atomic.Bool
 var iconPNG []byte
 
 func main() {
+	// 顶层兜底：捕获 main 启动期（app.Run 之前或退出路径）的未处理 panic，落盘堆栈后退出，
+	// 避免崩溃即丢失现场（帧回调里的 panic 由下方的帧循环 recover 单独处理，不会到这里）。
+	// Top-level catch: capture any unhandled panic during main's startup (before app.Run or on
+	// the exit path), persist the stack, then exit — a crash never loses the context. A panic
+	// inside a frame callback is handled by the frame-loop recover below and won't reach here.
+	defer func() {
+		if r := recover(); r != nil {
+			writeCrashLog("main", r)
+			os.Exit(1)
+		}
+	}()
+
 	// 单实例锁：先于一切初始化获取。若已被另一实例持有，则激活已有窗口并退出，
 	// 避免多开争写同一 frpc.toml/settings.json（截断损坏）与双 frpc 冲突。
 	// Single-instance lock: acquire before any init. If another instance holds it, activate
@@ -109,7 +120,7 @@ func main() {
 	initProfiles()
 
 	cfg, loaded, err := LoadConfig(configPath)
-	appState.cfg = cfg
+	putConfig(cfg)
 	appState.loaded = loaded
 	// 回填所有字符串缓冲（服务端端口、连接池/心跳/admin 端口等），让输入框显示磁盘真实值。
 	// Refill every string buffer (server port, pool/heartbeat/admin ports…) so inputs show
@@ -162,9 +173,13 @@ func main() {
 		defer func() {
 			if r := recover(); r != nil {
 				framePanic.Store(true)
-				buf := make([]byte, 8192)
-				n := runtime.Stack(buf, false)
-				fmt.Fprintf(os.Stderr, "[FATAL] RootView panic: %v\n%s\n", r, buf[:n])
+				// 把帧回调里的 panic 堆栈落盘，便于用户提交支持（不重新抛出——主线程
+				// 重新 panic 会让整个程序崩溃，这里置帧错误态后跳过本帧即可）。
+				// Persist the frame-callback panic stack so the user can attach it to a
+				// support request (don't re-throw — re-panicking on the main thread would
+				// crash the whole app; setting the frame-error state and skipping the frame
+				// is enough).
+				writeCrashLog("RootView", r)
 				pushAppLogErr("界面渲染异常：" + fmt.Sprint(r))
 			}
 		}()

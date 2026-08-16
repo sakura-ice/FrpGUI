@@ -223,3 +223,11 @@ log_autostart_off = "已停用開機自啟"
 # added/curated keys
 log_clear = "清空"
 log_cleared = "日誌已清空"
+
+# diagnostics export (phase 3)
+tool_diag = "診斷支援"
+tool_export_diag = "匯出診斷資訊"
+tool_diag_hint = "將日誌、建置資訊與脫敏後的設定打包為 zip，便於提交支援。"
+dlg_diag_title = "匯出診斷資訊包"
+log_diag_exported = "診斷資訊包已匯出：%s"
+log_diag_fail = "診斷資訊匯出失敗：%s"

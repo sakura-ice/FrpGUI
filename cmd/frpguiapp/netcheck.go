@@ -33,15 +33,19 @@ func triggerConnectivity() {
 		return
 	}
 	// 在启动 goroutine 前于主线程拷贝地址，避免在后台 goroutine 里读 appState.cfg
-	// （配置重载可能在主线程并发改写 cfg，产生数据竞争）。
+	// （配置重载可能在主线程并发改写 cfg，产生数据竞争）。经 getConfig() 取快照，符合
+	// 「后台只读快照」的并发契约。
 	// Copy the address on the main thread before spawning the goroutine, so the background
 	// goroutine never reads appState.cfg (a config reload could race on the main thread).
-	addr := net.JoinHostPort(appState.cfg.ServerAddr, strconv.Itoa(appState.cfg.ServerPort))
+	// getConfig() yields a snapshot, honoring the "background reads only snapshots" contract.
+	c := getConfig()
+	addr := net.JoinHostPort(c.ServerAddr, strconv.Itoa(c.ServerPort))
 	netMu.Lock()
 	appState.netTest.connResult = T("log_testing")
 	netMu.Unlock()
 	RequestNextFrame()
 	go func(addr string) {
+		defer recoverPanic("netcheck.connectivity")
 		conn, err := net.DialTimeout("tcp", addr, 5*time.Second)
 		netMu.Lock()
 		if err != nil {
@@ -63,12 +67,17 @@ func triggerLatency() {
 	if !appState.netTest.testing.CompareAndSwap(false, true) {
 		return
 	}
-	addr := net.JoinHostPort(appState.cfg.ServerAddr, strconv.Itoa(appState.cfg.ServerPort))
+	// 与 triggerConnectivity 同理：主线程经 getConfig() 取快照地址，后台只读副本。
+	// Same as triggerConnectivity: snapshot the address on the main thread via getConfig(),
+	// so the background goroutine only reads a copy.
+	c := getConfig()
+	addr := net.JoinHostPort(c.ServerAddr, strconv.Itoa(c.ServerPort))
 	netMu.Lock()
 	appState.netTest.latencyTxt = T("log_testing")
 	netMu.Unlock()
 	RequestNextFrame()
 	go func(addr string) {
+		defer recoverPanic("netcheck.latency")
 		n := 5
 		var total time.Duration
 		ok := 0

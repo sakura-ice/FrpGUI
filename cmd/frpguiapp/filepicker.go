@@ -107,8 +107,18 @@ func ioPickerConfirm() {
 			ioPickerError = T("io_error_notfound")
 			return
 		}
-	} else if !strings.EqualFold(filepath.Ext(path), ".toml") {
-		path += ".toml"
+	} else if ioPickerKind == "diag" {
+		// 诊断包导出为 .zip
+		// Diagnostics bundle exports as .zip
+		if !strings.EqualFold(filepath.Ext(path), ".zip") {
+			path += ".zip"
+		}
+	} else {
+		// 配置导出为 .toml
+		// Config exports as .toml
+		if !strings.EqualFold(filepath.Ext(path), ".toml") {
+			path += ".toml"
+		}
 	}
 	handleIO(ioResult{kind: ioPickerKind, path: path, err: nil})
 	ioPickerClose()
@@ -151,6 +161,8 @@ func ioPickerPopup() {
 			title := T("dlg_import_title")
 			if ioPickerKind == "export" {
 				title = T("dlg_export_title")
+			} else if ioPickerKind == "diag" {
+				title = T("dlg_diag_title")
 			}
 			Label(title, FontWeight(WeightBold), FontSize(16))
 			// 当前目录（单行展示，Clip 防溢出，过长由滚动/省略处理）。

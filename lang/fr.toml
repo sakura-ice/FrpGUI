@@ -206,3 +206,11 @@ log_autostart_off = "Démarrage automatique désactivé"
 # added/curated keys
 log_clear = "Effacer"
 log_cleared = "Journal effacé"
+
+# diagnostics export (phase 3)
+tool_diag = "Diagnostics"
+tool_export_diag = "Export diagnostics bundle"
+tool_diag_hint = "Collects logs, build info and a redacted config into a zip for support."
+dlg_diag_title = "Export diagnostics bundle"
+log_diag_exported = "Diagnostics bundle exported: %s"
+log_diag_fail = "Diagnostics export failed: %s"

@@ -141,12 +141,12 @@ func SwitchProfile(name string) {
 	// 保存当前预设（避免编辑丢失）。
 	// Save the current profile (avoid losing edits).
 	if appState.cfgName != "" {
-		_ = SaveConfig(configPath, appState.cfg)
+		_ = SaveConfig(configPath, getConfig())
 	}
 	activeProfile = name
 	configPath = profileFilePath(name)
 	cfg, loaded, err := LoadConfig(configPath)
-	appState.cfg = cfg
+	putConfig(cfg)
 	appState.loaded = loaded
 	// 回填所有字符串缓冲（端口、连接池/心跳/admin 端口等），让输入框显示新预设的真实值。
 	// Refill every string buffer (ports, pool/heartbeat/admin ports…) so inputs show the new

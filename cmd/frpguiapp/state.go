@@ -10,10 +10,57 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	. "go.hasen.dev/shirei"
 )
+
+// cfgMu 保护 appState.cfg 的「整体替换」与「跨线程读取」。
+//
+// 即时模式（IMGUI）下，配置在 GUI 主线程上原地读写（ServerPanel/ProxyEditorPanel 等直接
+// 改 appState.cfg 的字段），这是单写者不变式：所有写入都发生在主线程的渲染/按钮回调中，
+// 彼此天然串行，不存在并发写。cfgMu 守护的是两条跨线程边界：
+//  1. 整体替换：导入配置、切换预设、首次加载等通过 putConfig() 原子替换；
+//  2. 快照读取：后台 goroutine（诊断导出等）通过 getConfig() 取一份值拷贝，绝不持有原结构。
+//
+// 后台 goroutine 切勿直接读 appState.cfg——必须走 getConfig()，否则可能与主线程的原地写产生
+// 数据竞争。当前 netcheck 等已在主线程拷贝所需字段，故本锁在运行时处于无竞争态；它提供的是
+// 可观测的契约与对未来后台读取的安全保障。
+//
+// cfgMu guards the "whole-value replace" and "cross-thread read" of appState.cfg.
+// Under immediate mode the config is mutated in place on the GUI main thread (ServerPanel/
+// ProxyEditorPanel write appState.cfg fields directly) — a single-writer invariant: every write
+// happens in a main-thread render/button callback, serialized by nature, so there is no concurrent
+// write. cfgMu guards two cross-thread boundaries: (1) whole-value replacement via putConfig()
+// (import / profile switch / first load); (2) snapshot reads via getConfig() for background
+// goroutines (diagnostics export, etc.), which never hold the original struct. Background
+// goroutines MUST NOT read appState.cfg directly — use getConfig() or they race the main thread's
+// in-place writes. netcheck already copies fields on the main thread, so the lock is uncontended
+// at runtime; it provides an observable contract and safety for future background reads.
+var cfgMu sync.RWMutex
+
+// getConfig 返回当前配置的快照副本（值拷贝）。供后台 goroutine 与需要脱离主线程读配置的场景
+// 安全使用；调用方拿到的是独立副本，对其修改不影响 appState.cfg。
+// getConfig returns a snapshot copy of the current config (by value). Safe for background
+// goroutines and any off-main-thread read; the caller owns an independent copy whose mutations
+// don't affect appState.cfg.
+func getConfig() Config {
+	cfgMu.RLock()
+	defer cfgMu.RUnlock()
+	return appState.cfg
+}
+
+// putConfig 原子替换当前配置（整体赋值）。导入、切换预设、首次加载等「整份替换」必须走这里，
+// 而不是直接写 appState.cfg，从而让跨线程的快照读取（getConfig）永远看到完整一致的值。
+// putConfig atomically replaces the current config (whole assignment). Every "replace the whole
+// config" path (import, profile switch, first load) must go through here instead of writing
+// appState.cfg directly, so snapshot reads via getConfig() always see a consistent whole value.
+func putConfig(c Config) {
+	cfgMu.Lock()
+	appState.cfg = c
+	cfgMu.Unlock()
+}
 
 // appState 保存跨帧的应用状态。
 // appState holds application state that persists across frames.
@@ -225,7 +272,9 @@ type serverBuf struct {
 // appState.cfg. Call after first load, config import, or profile switch so inputs show the
 // on-disk values.
 func loadConfigBuffers() {
-	c := &appState.cfg
+	// 通过 getConfig() 取快照读取，避免与 putConfig 的整份替换产生竞争。
+	// Read via getConfig() so we never race the whole-value replacement in putConfig.
+	c := getConfig()
 	appState.serverPortBuf = portDisplay(c.ServerPort)
 	appState.serverBuf.poolCount = portDisplay(c.Transport.PoolCount)
 	appState.serverBuf.heartbeatInterval = portDisplay(c.Transport.HeartbeatInterval)

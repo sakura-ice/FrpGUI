@@ -556,6 +556,17 @@ func ToolsPanel() {
 					})
 				})
 			})
+
+			// 诊断支持 / diagnostics
+			Container(Attrs(Expand, Gap(8)), func() {
+				Label(T("tool_diag"), FontWeight(WeightBold))
+				Container(Attrs(Gap(8), Expand), func() {
+					Label(Tf("tool_diag_hint"), TextColorVec(Th.TextSecondary))
+					if btn(T("tool_export_diag")) {
+						triggerExportDiagnostics()
+					}
+				})
+			})
 		})
 	})
 }
