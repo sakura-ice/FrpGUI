@@ -24,12 +24,23 @@ vet:
 	@echo ">> go vet"
 	$(GO) vet $(PKG)
 
-# test: 竞态检测器开启，拦数据竞争（如 netcheck 曾有的 testing 守卫竞争）。
-# test: race detector on, to catch data races (e.g. the former netcheck testing-guard race).
+# test: 竞态检测器开启，拦数据竞争（如 netcheck 曾有的 testing 守卫竞争）；
+# 同时采集覆盖率到 coverage.out（信息性，不阻断；企业级可加 -coverpkg 与阈值门槛）。
+# test: race detector on (catches data races like the former netcheck guard race);
+# also collects coverage into coverage.out (informational, non-blocking — enterprises may add
+# -coverpkg and a threshold gate).
 .PHONY: test
 test:
-	@echo ">> go test -race"
-	$(GO) test -race $(PKG)
+	@echo ">> go test -race -coverprofile=coverage.out -covermode=atomic"
+	$(GO) test -race -coverprofile=coverage.out -covermode=atomic $(PKG)
+	@$(GO) tool cover -func=coverage.out | tail -1
+
+# coverage: 生成本地 HTML 覆盖率报告（coverage.html），便于定位薄弱文件。
+# coverage: generate a local HTML coverage report (coverage.html) to spot weak files.
+.PHONY: coverage
+coverage: test
+	@$(GO) tool cover -html=coverage.out -o coverage.html
+	@echo "coverage report -> coverage.html"
 
 .PHONY: lint
 lint:

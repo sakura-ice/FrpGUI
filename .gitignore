@@ -46,5 +46,14 @@ vendor/
 .DS_Store
 Thumbs.db
 
+# ===== 多配置预设（运行期用户数据，含 frpc 明文 Token，绝不入库！） =====
+# Multi-profile presets (runtime user data with plaintext frpc tokens — NEVER commit!)
+/profiles/
+profiles/
+
+# ===== 测试 / 覆盖率产物 =====
+coverage.out
+coverage.html
+
 # ===== WorkBuddy 项目数据（不入库） =====
 .workbuddy/

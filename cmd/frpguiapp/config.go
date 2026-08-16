@@ -176,11 +176,14 @@ type Proxy struct {
 	HealthCheck HealthCheck `toml:"healthCheck,omitempty"`
 }
 
-// MarshalTOML 输出当前代理为合法 TOML：仅写入非空的、与类型相关的字段，
-// 并把 PluginParams 扁平化为 plugin_<key>，healthCheck 作为子表写出。
-// MarshalTOML emits the proxy as valid TOML: only non-empty, type-relevant fields are
-// written, PluginParams flatten to plugin_<key>, and healthCheck is emitted as a sub-table.
-func (p Proxy) MarshalTOML() ([]byte, error) {
+// toMap 把当前代理渲染为 TOML 表所需的 map：仅非空、与类型相关的字段，
+// 并把 PluginParams 扁平化为 plugin_<key>，healthCheck 作为子表。
+// toMap renders the proxy to a map for TOML: only non-empty, type-relevant fields,
+// PluginParams flatten to plugin_<key>, and healthCheck is a sub-table.
+// 抽出为独立方法，供 MarshalTOML（整表）与 Config.MarshalTOML（组合进 [[proxies]]）复用。
+// Extracted so both MarshalTOML (a single table) and Config.MarshalTOML (composed into
+// [[proxies]]) can reuse the exact same field-selection logic.
+func (p Proxy) toMap() map[string]interface{} {
 	m := map[string]interface{}{
 		"name": p.Name,
 		"type": p.Type,
@@ -254,7 +257,15 @@ func (p Proxy) MarshalTOML() ([]byte, error) {
 	if p.HealthCheck.set() {
 		m["healthCheck"] = p.HealthCheck.toMap()
 	}
-	return toml.Marshal(m)
+	return m
+}
+
+// MarshalTOML 输出当前代理为合法 TOML 表（供 [[proxies]] 组合或直接落盘）。
+// MarshalTOML emits the proxy as a valid TOML table (composed into [[proxies]] or saved
+// standalone). Note: go-toml v2 does NOT invoke a slice element's MarshalTOML, so this is
+// only reached via toMap() from Config.MarshalTOML — never directly by toml.Marshal(Config).
+func (p Proxy) MarshalTOML() ([]byte, error) {
+	return toml.Marshal(p.toMap())
 }
 
 // UnmarshalTOML 从原始 TOML 还原代理：兼容 frpc 的全部字段，并把 plugin_<key>
@@ -398,6 +409,132 @@ func DefaultConfig() Config {
 	}
 }
 
+// wireConfig 是 Config 的「公共字段镜像」（不含 Proxies）：用于 Config 自定义
+// Marshal/Unmarshal 时，把服务端等公共字段仍交给 go-toml 反射处理（精确保留 omitempty
+// 语义），而只手工组合 Proxies——因为 go-toml v2 不会为 []Proxy 切片元素调用
+// Proxy.MarshalTOML，导致插件参数（plugin_<key>）在反射路径下被静默丢弃。
+// 注意：Config 新增公共字段时，必须同步更新本镜像，否则该字段将既不被保存也不被加载。
+// wireConfig is a mirror of Config's common fields (excluding Proxies). It lets Config's
+// custom Marshal/Unmarshal still delegate the server-side/common fields to go-toml's
+// reflection (preserving omitempty semantics exactly), and only hand-compose Proxies —
+// because go-toml v2 does NOT call a slice element's MarshalTOML, which previously made
+// plugin params (plugin_<key>) silently dropped under reflection. KEEP IN SYNC with Config:
+// any new common field on Config must be added here too, or it won't be saved or loaded.
+type wireConfig struct {
+	ServerAddr        string            `toml:"serverAddr"`
+	ServerPort        int               `toml:"serverPort"`
+	Auth              Auth              `toml:"auth"`
+	User              string            `toml:"user,omitempty"`
+	TLS               TLS               `toml:"tls,omitempty"`
+	Transport         Transport         `toml:"transport,omitempty"`
+	LoginFailExit     bool              `toml:"loginFailExit,omitempty"`
+	DNSServer         string            `toml:"dnsServer,omitempty"`
+	NatHoleStunServer string            `toml:"natHoleStunServer,omitempty"`
+	Admin             Admin             `toml:"admin,omitempty"`
+	Start             string            `toml:"start,omitempty"`
+	Metadatas         map[string]string `toml:"metadatas,omitempty"`
+}
+
+// MarshalTOML 输出完整 frpc.toml：公共字段经 wireConfig 反射，Proxies 逐条用
+// Proxy.toMap() 扁平化为 [[proxies]]（plugin_<key> 不丢失）。
+// MarshalTOML emits the full frpc.toml: common fields via wireConfig reflection, and
+// Proxies composed per Proxy.toMap() into [[proxies]] (plugin_<key> preserved).
+func (c Config) MarshalTOML() ([]byte, error) {
+	wc := wireConfig{
+		ServerAddr:        c.ServerAddr,
+		ServerPort:        c.ServerPort,
+		Auth:              c.Auth,
+		User:              c.User,
+		TLS:               c.TLS,
+		Transport:         c.Transport,
+		LoginFailExit:     c.LoginFailExit,
+		DNSServer:         c.DNSServer,
+		NatHoleStunServer: c.NatHoleStunServer,
+		Admin:             c.Admin,
+		Start:             c.Start,
+		Metadatas:         c.Metadatas,
+	}
+	common, err := toml.Marshal(wc)
+	if err != nil {
+		return nil, err
+	}
+	if len(c.Proxies) == 0 {
+		return common, nil
+	}
+	proxies := make([]map[string]interface{}, 0, len(c.Proxies))
+	for _, p := range c.Proxies {
+		proxies = append(proxies, p.toMap())
+	}
+	pb, err := toml.Marshal(map[string]interface{}{"proxies": proxies})
+	if err != nil {
+		return nil, err
+	}
+	// 公共段以换行结尾，拼接 [[proxies]] 段即可形成合法文档；补一个换行避免边界粘连。
+	// common ends with a newline; append the [[proxies]] segment to form a valid document.
+	out := append(common, '\n')
+	return append(out, pb...), nil
+}
+
+// UnmarshalTOML 解析完整 frpc.toml：公共字段交 wireConfig 反射，proxies 逐条经
+// Proxy.UnmarshalTOML（把 plugin_<key> 收集回 PluginParams）。
+// UnmarshalTOML parses the full frpc.toml: common fields via wireConfig reflection, and
+// each [[proxies]] entry via Proxy.UnmarshalTOML (collecting plugin_<key> back into
+// PluginParams).
+func (c *Config) UnmarshalTOML(data []byte) error {
+	var m map[string]interface{}
+	if err := toml.Unmarshal(data, &m); err != nil {
+		return err
+	}
+	// 去掉 proxies 键，余下公共字段重新序列化后交给 wireConfig 反射还原。
+	// Drop the proxies key; re-marshal the rest and let wireConfig reflection restore it.
+	commonMap := make(map[string]interface{}, len(m))
+	for k, v := range m {
+		if k == "proxies" {
+			continue
+		}
+		commonMap[k] = v
+	}
+	cb, err := toml.Marshal(commonMap)
+	if err != nil {
+		return err
+	}
+	var wc wireConfig
+	if err := toml.Unmarshal(cb, &wc); err != nil {
+		return err
+	}
+	c.ServerAddr = wc.ServerAddr
+	c.ServerPort = wc.ServerPort
+	c.Auth = wc.Auth
+	c.User = wc.User
+	c.TLS = wc.TLS
+	c.Transport = wc.Transport
+	c.LoginFailExit = wc.LoginFailExit
+	c.DNSServer = wc.DNSServer
+	c.NatHoleStunServer = wc.NatHoleStunServer
+	c.Admin = wc.Admin
+	c.Start = wc.Start
+	c.Metadatas = wc.Metadatas
+	c.Proxies = nil
+	if raw, ok := m["proxies"].([]interface{}); ok {
+		for _, item := range raw {
+			pm, ok := item.(map[string]interface{})
+			if !ok {
+				continue
+			}
+			pb, err := toml.Marshal(pm)
+			if err != nil {
+				return err
+			}
+			var p Proxy
+			if err := p.UnmarshalTOML(pb); err != nil {
+				return err
+			}
+			c.Proxies = append(c.Proxies, p)
+		}
+	}
+	return nil
+}
+
 // LoadConfig 读取并解析 frpc.toml。
 // 返回值：配置、是否成功加载已有文件、错误。
 // 文件不存在时返回默认配置且 loaded=false（交由调用方决定生成新文件）。
@@ -413,8 +550,13 @@ func LoadConfig(path string) (cfg Config, loaded bool, err error) {
 		}
 		return Config{}, false, err
 	}
+	// 显式调用 Config.UnmarshalTOML：go-toml v2 不会为顶层目标自动分发到自定义
+	// UnmarshalTOML（实验已证），必须手动调用才能走 Proxy 的 plugin_<key> 还原逻辑。
+	// Call Config.UnmarshalTOML explicitly: go-toml v2 does NOT dispatch a top-level
+	// destination to a custom UnmarshalTOML (verified), so we must invoke it to get the
+	// proxy plugin_<key> restoration.
 	var c Config
-	if err := toml.Unmarshal(data, &c); err != nil {
+	if err := c.UnmarshalTOML(data); err != nil {
 		return Config{}, false, err
 	}
 	return c, true, nil
@@ -423,7 +565,11 @@ func LoadConfig(path string) (cfg Config, loaded bool, err error) {
 // SaveConfig 将配置序列化并写入 frpc.toml。
 // SaveConfig serializes the config and writes it to frpc.toml.
 func SaveConfig(path string, cfg Config) error {
-	data, err := toml.Marshal(cfg)
+	// 显式调用 Config.MarshalTOML：保证走 Proxy.toMap() 的 plugin_<key> 扁平化逻辑
+	// （go-toml v2 不会为 []Proxy 切片元素调用 Proxy.MarshalTOML）。
+	// Call Config.MarshalTOML explicitly to guarantee the proxy plugin_<key> flattening
+	// (go-toml v2 does not invoke a slice element's MarshalTOML).
+	data, err := cfg.MarshalTOML()
 	if err != nil {
 		return err
 	}
