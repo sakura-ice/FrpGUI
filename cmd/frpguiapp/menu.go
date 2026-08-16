@@ -315,23 +315,23 @@ func fontPickerPopup() {
 			Label(T("font_picker_title"), FontWeight(WeightBold), FontSize(16))
 			// 可滚动字体列表（Expand + Grow 占满卡片剩余高度；ScrollBars 提供滚动）。
 			// Scrollable font list (Expand + Grow fill the remaining card height; ScrollBars scrolls).
-		// 列表容器必须 Clip（默认即为 Clip=true，这里显式声明以抵消误用的 NoClip）：
-		// 否则几百个字体族会从弹窗底部溢出。
-		// 还必须用 MaxHeight 强行约束视口高度：Shirei 的 flex-grow 只在「有剩余空间」时
-		// 才分配，内容本身已经超过卡片高度时 Grow(1) 不会把列表压回视口内，于是列表真实
-		// 高度等于全部字体行高之和（几百行），依旧溢出。MaxHeight 直接把列表的 resolved
-		// 高度钳到 boxH-120，使视口（≈400）远小于内容高度，ScrollOnInput/ScrollBars 才有
-		// 意义，滚动条随之出现。字体已由卡片的 uiFontAttrs() 固定，启用 Clip 不会丢字。
-		// The list MUST clip (Clip=true is the default; stated to counter the stray
-		// NoClip): otherwise hundreds of families overflow the popup. It also MUST cap its
-		// viewport with MaxHeight: Shirei's flex-grow only distributes when there is spare
-		// room — when the content already exceeds the card, Grow(1) never shrinks the list
-		// back, so the list's real height equals the sum of all font rows (hundreds) and
-		// still overflows. MaxHeight clamps the list's resolved height to boxH-120, making
-		// the viewport (~400) far smaller than the content, so ScrollOnInput/ScrollBars
-		// have something to scroll and the scrollbar appears. Font pinned via uiFontAttrs().
-		Container(Attrs(Expand, Grow(1), MaxHeight(boxH-120), Pad2(4, 0), Gap(2),
-			fillBg(Th.RowBgA), Corners(4), Clip), func() {
+			// 列表容器必须 Clip（默认即为 Clip=true，这里显式声明以抵消误用的 NoClip）：
+			// 否则几百个字体族会从弹窗底部溢出。
+			// 还必须用 MaxHeight 强行约束视口高度：Shirei 的 flex-grow 只在「有剩余空间」时
+			// 才分配，内容本身已经超过卡片高度时 Grow(1) 不会把列表压回视口内，于是列表真实
+			// 高度等于全部字体行高之和（几百行），依旧溢出。MaxHeight 直接把列表的 resolved
+			// 高度钳到 boxH-120，使视口（≈400）远小于内容高度，ScrollOnInput/ScrollBars 才有
+			// 意义，滚动条随之出现。字体已由卡片的 uiFontAttrs() 固定，启用 Clip 不会丢字。
+			// The list MUST clip (Clip=true is the default; stated to counter the stray
+			// NoClip): otherwise hundreds of families overflow the popup. It also MUST cap its
+			// viewport with MaxHeight: Shirei's flex-grow only distributes when there is spare
+			// room — when the content already exceeds the card, Grow(1) never shrinks the list
+			// back, so the list's real height equals the sum of all font rows (hundreds) and
+			// still overflows. MaxHeight clamps the list's resolved height to boxH-120, making
+			// the viewport (~400) far smaller than the content, so ScrollOnInput/ScrollBars
+			// have something to scroll and the scrollbar appears. Font pinned via uiFontAttrs().
+			Container(Attrs(Expand, Grow(1), MaxHeight(boxH-120), Pad2(4, 0), Gap(2),
+				fillBg(Th.RowBgA), Corners(4), Clip), func() {
 				ScrollOnInput()
 				ScrollBars()
 				// 「系统默认」始终置顶作为重置项；当前选中的真实字体紧随其后置顶显示，
@@ -343,20 +343,20 @@ func fontPickerPopup() {
 					fontRow(fam, fam)
 				}
 			})
-		// 底部：左侧「刷新字体列表」按需重新扫描系统字体（启动已扫一次，平时只读缓存）；
-		// 右侧关闭按钮钉到右下。
-		// Bottom: a "Rescan Fonts" button on the left re-scans system fonts on demand (startup
-		// already scanned once, the picker normally just reads the cache); the close button is
-		// pinned bottom-right.
-		Container(Attrs(Row, Expand), func() {
-			if btn(T("font_rescan")) {
-				scanFontFamilies()
-			}
-			Filler(1)
-			if btn(T("about_close")) {
-				_fontPickerOpen = false
-			}
-		})
+			// 底部：左侧「刷新字体列表」按需重新扫描系统字体（启动已扫一次，平时只读缓存）；
+			// 右侧关闭按钮钉到右下。
+			// Bottom: a "Rescan Fonts" button on the left re-scans system fonts on demand (startup
+			// already scanned once, the picker normally just reads the cache); the close button is
+			// pinned bottom-right.
+			Container(Attrs(Row, Expand), func() {
+				if btn(T("font_rescan")) {
+					scanFontFamilies()
+				}
+				Filler(1)
+				if btn(T("about_close")) {
+					_fontPickerOpen = false
+				}
+			})
 		})
 	})
 }

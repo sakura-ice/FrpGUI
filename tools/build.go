@@ -3,10 +3,12 @@
 
 // build.go：跨平台构建助手（纯 Go，无外部依赖、无 cgo）。
 // 用法 / Usage:
-//   go run ./tools                 # 按当前系统构建 / build for the host OS
-//   go run ./tools windows         # 交叉构建 Windows (FrpGUI.exe)
-//   go run ./tools linux           # 交叉构建 Linux
-//   go run ./tools darwin          # 交叉构建 macOS
+//
+//	go run ./tools                 # 按当前系统构建 / build for the host OS
+//	go run ./tools windows         # 交叉构建 Windows (FrpGUI.exe)
+//	go run ./tools linux           # 交叉构建 Linux
+//	go run ./tools darwin          # 交叉构建 macOS
+//
 // 所有目标均 CGO_ENABLED=0（自绘文件选择器已取代 sqweek/dialog，无 cgo 依赖），
 // Windows 额外加 -H windowsgui（隐藏控制台窗口）。
 // All targets use CGO_ENABLED=0 (the self-drawn picker replaced sqweek/dialog, so no cgo),
@@ -49,12 +51,19 @@ func main() {
 	if goos == "windows" {
 		out += ".exe"
 	}
-	ldflags := "-s -w -trimpath"
+	// -s -w 去除符号表/调试信息；-H windowsgui 仅 Windows 隐藏控制台。
+	// -trimpath 是 go build 自身标志（非链接器标志），必须单独传，否则链接器会报
+	// 「flag provided but not defined: -trimpath」导致构建失败。
+	// -s -w strip the symbol table / DWARF; -H windowsgui hides the console (Windows only).
+	// -trimpath is a go build flag (not a linker flag) and must be passed separately, otherwise
+	// the linker rejects it with "flag provided but not defined: -trimpath".
+	ldflags := "-s -w"
 	if goos == "windows" {
 		ldflags += " -H windowsgui"
 	}
 
 	cmd := exec.Command("go", "build",
+		"-trimpath",
 		"-ldflags="+ldflags,
 		"-o", out,
 		"./cmd/frpguiapp",

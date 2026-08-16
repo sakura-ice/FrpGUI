@@ -3,9 +3,11 @@
 
 // theme.go：主题配色系统——把散落在各面板的硬编码 HSL 颜色集中为「语义角色」。
 // 设计上只有一个维度「主题」：每个主题自带它应当呈现的明暗走向——
-//   · 浅色主题（浅色/minimal、蓝色/blue、绿色/green、粉色/pink、橙色/orange、咖啡/coffee、
-//     薄荷/mint）用「马卡龙」淡色背景 + 黑色文字（HSL 的 L 值大即亮）；
-//   · 深色主题（dark）用低亮度背景 + 白色文字，仅此一套（中性灰暗色，即「浅色」的深色版）。
+//
+//	· 浅色主题（浅色/minimal、蓝色/blue、绿色/green、粉色/pink、橙色/orange、咖啡/coffee、
+//	  薄荷/mint）用「马卡龙」淡色背景 + 黑色文字（HSL 的 L 值大即亮）；
+//	· 深色主题（dark）用低亮度背景 + 白色文字，仅此一套（中性灰暗色，即「浅色」的深色版）。
+//
 // 不再单独区分「模式」：彩色主题只提供浅色（深色下不好看，故不提供），独立的「深色」主题
 // 满足暗色需求。每个主题只需声明 hue + sat（中性主题用 0/0），由 buildLight/buildDark 派生
 // 全部 25 个语义角色，无需为每种配色各写一份长调色板；深色主题额外用 Dark:true 标记。
@@ -28,8 +30,8 @@ import (
 	"sort"
 	"strings"
 
-	. "go.hasen.dev/shirei"
 	"github.com/pelletier/go-toml/v2"
+	. "go.hasen.dev/shirei"
 )
 
 // theme 是一套完整的语义配色；每个字段是一个 HSL 四元组 [H,S,L,A]（与 Shirei 的 Background
@@ -61,10 +63,10 @@ type theme struct {
 	DragLineHover [4]float32 // 拖拽线悬停（也是强调色） / drag line hover (also accent)
 	StripBg       [4]float32 // 折叠态窄条底 / collapsed strip background
 	// 遮罩与边框 / overlay & borders
-	OverlayBg         [4]float32 // 弹窗暗色遮罩 / dialog dim backdrop
-	FieldHoverBorder  [4]float32 // 输入框悬停外圈边框 / input hover ring
-	BorderSubtle      [4]float32 // 浅描边（下拉浮层、卡片） / subtle border
-	Accent            [4]float32 // 强调色（当前复用拖拽线悬停蓝） / accent
+	OverlayBg        [4]float32 // 弹窗暗色遮罩 / dialog dim backdrop
+	FieldHoverBorder [4]float32 // 输入框悬停外圈边框 / input hover ring
+	BorderSubtle     [4]float32 // 浅描边（下拉浮层、卡片） / subtle border
+	Accent           [4]float32 // 强调色（当前复用拖拽线悬停蓝） / accent
 	// 状态文字色 / status text
 	StatusIdle    [4]float32 // 空闲/原色 / idle (default)
 	StatusRunning [4]float32 // 运行中（绿） / running (green)
@@ -256,11 +258,11 @@ func hsl(h, s, l, a float32) [4]float32 {
 // themeFileData 对应一份主题 toml 的结构：只需 theme_name + 色相/饱和度，可省略。
 // themeFileData matches a theme toml: theme_name + hue/sat (all optional).
 type themeFileData struct {
-	ThemeName string  `toml:"theme_name"`
-	Hue       float32 `toml:"hue"`
-	Sat       float32 `toml:"sat"`
-	LightTint float32 `toml:"light_tint"`
-	DarkTint  float32 `toml:"dark_tint"`
+	ThemeName   string  `toml:"theme_name"`
+	Hue         float32 `toml:"hue"`
+	Sat         float32 `toml:"sat"`
+	LightTint   float32 `toml:"light_tint"`
+	DarkTint    float32 `toml:"dark_tint"`
 	DarkAccentL float32 `toml:"dark_accent_l"`
 }
 

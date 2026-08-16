@@ -34,6 +34,7 @@ var framePanic atomic.Bool
 // via go:embed so it works at runtime without an external file; Shirei decodes
 // the PNG into an HICON. (.ico can't be decoded by the std image package, so the
 // window icon uses PNG; the EXE file icon uses a multi-size .ico via resource.syso.)
+//
 //go:embed icon/icon.png
 var iconPNG []byte
 

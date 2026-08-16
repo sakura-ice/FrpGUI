@@ -1,0 +1,27 @@
+# golangci-lint 配置（FrpGUI）。
+# 当前为「保守高价值」规则集，确保首次接入 CI 即绿；后续可逐步收紧（加 errcheck/gosec 等）。
+# golangci-lint config for FrpGUI. Conservative, high-value rule set so the first CI run is green;
+# tighten later (add errcheck/gosec, etc.) as the codebase hardens.
+
+run:
+  timeout: 5m
+  tests: true
+
+linters:
+  disable-all: true
+  enable:
+    - govet        # 官方 go vet 的超集 / superset of go vet
+    - ineffassign  # 无效赋值 / ineffective assignments
+    - staticcheck  # 静态检查（含部分 SA 规则）/ static analysis
+    - unused       # 未使用的代码 / unused code
+    - misspell     # 拼写错误（含代码注释）/ misspellings
+
+issues:
+  # 测试文件放行 staticcheck 的部分风格建议，避免噪音。
+  # Relax staticcheck in tests to avoid noise.
+  exclude-rules:
+    - path: _test\.go
+      linters:
+        - staticcheck
+  max-issues-per-linter: 0
+  max-same-issues: 0

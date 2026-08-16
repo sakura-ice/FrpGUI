@@ -1,0 +1,25 @@
+# Gitee Go 流水线（best-effort）。需在 Gitee 仓库「DevOps / 流水线」中启用并校验 schema；
+# 若格式与当前 Gitee 版本不符，核心命令 `make ci` 保持不变，仅外层包裹需微调。
+# Gitee Go pipeline (best-effort). Enable and validate the schema in the Gitee repo's
+# DevOps / Pipelines console; if the outer wrapper differs from your Gitee version, the core
+# command `make ci` stays the same and only the wrapper needs adjustment.
+version: '1.0'
+name: CI
+on:
+  push:
+    branches:
+      - dev
+      - main
+  pull_request:
+    branches:
+      - dev
+      - main
+stages:
+  - test
+jobs:
+  test:
+    stage: test
+    image: golang:1.26
+    steps:
+      - run: make ci
+      - run: go install golang.org/x/vuln/cmd/govulncheck@latest && govulncheck ./... || true

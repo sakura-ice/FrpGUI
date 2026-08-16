@@ -17,8 +17,8 @@ import (
 )
 
 const (
-	autostartRegKey  = `Software\Microsoft\Windows\CurrentVersion\Run`
-	autostartRegVal  = "FrpGUI"
+	autostartRegKey = `Software\Microsoft\Windows\CurrentVersion\Run`
+	autostartRegVal = "FrpGUI"
 )
 
 // enableAutostart 把当前 exe 写入当前用户的 Run 键，登录时自动启动。

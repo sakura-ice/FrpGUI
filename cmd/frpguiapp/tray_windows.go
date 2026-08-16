@@ -116,8 +116,8 @@ type notifyIconData struct {
 // 全局状态。Global state.
 var (
 	mainHWND     syscall.Handle // Shirei 主窗口句柄 / Shirei main window handle
-	origMainProc uintptr         // 原始 WndProc / original WndProc
-	trayExiting  bool            // 正在走退出流程 / exiting
+	origMainProc uintptr        // 原始 WndProc / original WndProc
+	trayExiting  bool           // 正在走退出流程 / exiting
 )
 
 // initTray 启动托盘（新建 goroutine 负责轮询主窗口并安装托盘）。须在 app.Run 之前调用。
