@@ -90,8 +90,8 @@ func main() {
 	// instead of re-scanning every frame.
 	scanFontFamilies()
 
-	// 初始化多配置档案：计算 profiles/ 目录、确保 default 档案存在，并把 configPath
-	// 指向当前激活档案（偏好里记录的，否则 default）。必须在 LoadConfig 之前。
+	// 初始化多配置预设：计算 profiles/ 目录、确保 default 预设存在，并把 configPath
+	// 指向当前激活预设（偏好里记录的，否则 default）。必须在 LoadConfig 之前。
 	// Init multi-config profiles: compute the profiles/ dir, ensure a default profile exists,
 	// and point configPath at the active profile (from prefs, else "default"). Must run before
 	// LoadConfig.

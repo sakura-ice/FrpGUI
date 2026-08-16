@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Mirai. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-// profiles.go：多配置档案支持。
-// 每个档案是 profiles/ 目录下的一份独立 frpc.toml；当前激活档案决定运行时读取/写入的
-// 配置文件路径。切换档案会先停掉 frpc（避免孤儿进程占用端口），再保存当前档案、载入目标。
+// profiles.go：多配置预设支持。
+// 每个预设是 profiles/ 目录下的一份独立 frpc.toml；当前激活预设决定运行时读取/写入的
+// 配置文件路径。切换预设会先停掉 frpc（避免孤儿进程占用端口），再保存当前预设、载入目标。
 // profiles.go: multi-config-profile support.
 // Each profile is an independent frpc.toml under profiles/; the active profile decides the
 // runtime config path. Switching stops frpc first (no orphan holding ports), then saves the
@@ -17,19 +17,19 @@ import (
 	"strings"
 )
 
-// profileDir 为档案目录（与程序同目录的 profiles/）。
+// profileDir 为预设目录（与程序同目录的 profiles/）。
 // profileDir is the profiles directory (colocated with the exe).
 var profileDir string
 
-// activeProfile 为当前激活的档案名（不含扩展名）。
+// activeProfile 为当前激活的预设名（不含扩展名）。
 // activeProfile is the active profile name (without extension).
 var activeProfile string
 
-// configPath 为当前激活档案的完整文件路径；随档案切换而更新。
+// configPath 为当前激活预设的完整文件路径；随预设切换而更新。
 // configPath is the active profile's full file path; updated on profile switch.
 var configPath string
 
-// initProfiles 计算档案目录、确保存在一个 default 档案、并把 configPath 指向激活档案。
+// initProfiles 计算预设目录、确保存在一个 default 预设、并把 configPath 指向激活预设。
 // initProfiles computes the profile dir, ensures a default profile exists, and points
 // configPath at the active profile.
 func initProfiles() {
@@ -40,13 +40,13 @@ func initProfiles() {
 	}
 	_ = os.MkdirAll(profileDir, 0o755)
 
-	// 激活档案：优先用偏好里记录的，否则 default。
+	// 激活预设：优先用偏好里记录的，否则 default。
 	// Active profile: prefer the one recorded in prefs, else "default".
 	activeProfile = "default"
 	if p := loadActiveProfilePref(); p != "" {
 		activeProfile = p
 	}
-	// 若该档案文件不存在，回退到 default 并确保其存在。
+	// 若该预设文件不存在，回退到 default 并确保其存在。
 	// If that profile file is missing, fall back to "default" and ensure it exists.
 	if !profileFileExists(activeProfile) {
 		activeProfile = "default"
@@ -55,7 +55,7 @@ func initProfiles() {
 	configPath = profileFilePath(activeProfile)
 }
 
-// loadActiveProfilePref 从偏好文件读激活档案名（容错：缺失或解析失败时返回 ""）。
+// loadActiveProfilePref 从偏好文件读激活预设名（容错：缺失或解析失败时返回 ""）。
 // loadActiveProfilePref reads the active profile name from the prefs file (tolerant:
 // returns "" on missing/unparseable).
 func loadActiveProfilePref() string {
@@ -63,20 +63,20 @@ func loadActiveProfilePref() string {
 	return p.ActiveProfile
 }
 
-// profileFilePath 返回指定档案名的完整文件路径。
+// profileFilePath 返回指定预设名的完整文件路径。
 // profileFilePath returns the full file path for a profile name.
 func profileFilePath(name string) string {
 	return filepath.Join(profileDir, name+".toml")
 }
 
-// profileFileExists 报告档案文件是否已存在。
+// profileFileExists 报告预设文件是否已存在。
 // profileFileExists reports whether a profile file exists.
 func profileFileExists(name string) bool {
 	_, err := os.Stat(profileFilePath(name))
 	return err == nil
 }
 
-// ensureProfileFile 确保某档案文件存在（不存在则写入默认配置）。
+// ensureProfileFile 确保某预设文件存在（不存在则写入默认配置）。
 // ensureProfileFile ensures a profile file exists (writes a default config if missing).
 func ensureProfileFile(name string) {
 	if profileFileExists(name) {
@@ -85,7 +85,7 @@ func ensureProfileFile(name string) {
 	_ = SaveConfig(profileFilePath(name), DefaultConfig())
 }
 
-// sanitizeProfileName 规整档案名：去除首尾空白、禁止路径分隔符、限制长度。
+// sanitizeProfileName 规整预设名：去除首尾空白、禁止路径分隔符、限制长度。
 // sanitizeProfileName normalizes a profile name: trims spaces, forbids path separators,
 // and caps length.
 func sanitizeProfileName(name string) string {
@@ -99,7 +99,7 @@ func sanitizeProfileName(name string) string {
 	return name
 }
 
-// ListProfiles 列出所有档案名（不含扩展名），按字母排序。
+// ListProfiles 列出所有预设名（不含扩展名），按字母排序。
 // ListProfiles lists all profile names (without extension), sorted alphabetically.
 func ListProfiles() []string {
 	entries, err := os.ReadDir(profileDir)
@@ -121,7 +121,7 @@ func ListProfiles() []string {
 	return out
 }
 
-// SwitchProfile 切换到指定档案：停 frpc、保存当前、载入目标、重置编辑态与端口缓冲。
+// SwitchProfile 切换到指定预设：停 frpc、保存当前、载入目标、重置编辑态与端口缓冲。
 // SwitchProfile switches to the named profile: stops frpc, saves current, loads target,
 // and resets edit/port state.
 func SwitchProfile(name string) {
@@ -133,12 +133,12 @@ func SwitchProfile(name string) {
 		pushAppLogWarn(Tf("log_profile_missing", name))
 		return
 	}
-	// 若正在运行，先停（端口/连接由当前档案占用，切换后属于另一个配置）。
+	// 若正在运行，先停（端口/连接由当前预设占用，切换后属于另一个配置）。
 	// Stop first if running (ports/connections belong to the current profile).
 	if frpc.IsRunning() {
 		_ = frpc.Stop()
 	}
-	// 保存当前档案（避免编辑丢失）。
+	// 保存当前预设（避免编辑丢失）。
 	// Save the current profile (avoid losing edits).
 	if appState.cfgName != "" {
 		_ = SaveConfig(configPath, appState.cfg)
@@ -148,7 +148,7 @@ func SwitchProfile(name string) {
 	cfg, loaded, err := LoadConfig(configPath)
 	appState.cfg = cfg
 	appState.loaded = loaded
-	// 回填所有字符串缓冲（端口、连接池/心跳/admin 端口等），让输入框显示新档案的真实值。
+	// 回填所有字符串缓冲（端口、连接池/心跳/admin 端口等），让输入框显示新预设的真实值。
 	// Refill every string buffer (ports, pool/heartbeat/admin ports…) so inputs show the new
 	// profile's on-disk values.
 	loadConfigBuffers()
@@ -162,7 +162,7 @@ func SwitchProfile(name string) {
 	pushAppLog(Tf("log_profile_switched", name))
 }
 
-// NewProfile 新建档案（默认配置）并切换过去；已存在同名则返回而不覆盖。
+// NewProfile 新建预设（默认配置）并切换过去；已存在同名则返回而不覆盖。
 // NewProfile creates a profile (default config) and switches to it; does nothing if the
 // name already exists (no overwrite).
 func NewProfile(name string) {
@@ -179,7 +179,7 @@ func NewProfile(name string) {
 	SwitchProfile(name)
 }
 
-// DeleteProfile 删除档案；仅剩一个时拒绝删除。若删除的是当前激活档案，先切到另一个。
+// DeleteProfile 删除预设；仅剩一个时拒绝删除。若删除的是当前激活预设，先切到另一个。
 // DeleteProfile removes a profile; refuses when it's the last one. If deleting the active
 // profile, switches to another first.
 func DeleteProfile(name string) {
@@ -196,7 +196,7 @@ func DeleteProfile(name string) {
 		return
 	}
 	if name == activeProfile {
-		// 先切到其它档案（会保存当前、停 frpc）。
+		// 先切到其它预设（会保存当前、停 frpc）。
 		// Switch to another profile first (saves current, stops frpc).
 		next := ""
 		for _, p := range list {
@@ -216,7 +216,7 @@ func DeleteProfile(name string) {
 	pushAppLog(Tf("log_profile_deleted", name))
 }
 
-// RenameProfile 重命名档案：仅改文件名，内容随文件移动；激活档案同步更新 configPath。
+// RenameProfile 重命名预设：仅改文件名，内容随文件移动；激活预设同步更新 configPath。
 // RenameProfile renames a profile (file move, content follows); the active profile's
 // configPath is updated if it was the renamed one.
 func RenameProfile(oldName, newName string) {

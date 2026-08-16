@@ -143,17 +143,21 @@ func field(label string, buf *string) {
 		// must be glyph height + v-padding, so the content box equals the text viewport
 		// (availH) and top-aligned text is centered. ProcessTextInput creates no child to
 		// grow the box, so the height must be explicit or it collapses to a sliver.
-		inputBox(buf, inW)
+		inputBox(buf, inW, false)
 	})
 }
 
 // inputBox 渲染一个主题化的单行文本框：field 与内联「标签+输入框+按钮」行共用，
-// 保证外观（面板底色/悬停边框/无自动聚焦）完全一致。宽度 w 由调用方显式钉死
-// （FixWidth），不依赖 Grow(1)，以绕开 Shirei 的伸缩反馈环（详见 field 注释）。
+// 保证外观（面板底色/悬停边框/无自动聚焦）完全一致。宽度由调用方决定：grow=false
+// 时显式 FixWidth(w) 钉死（用于可调侧栏的 field，绕开 Shirei 伸缩反馈环，详见 field
+// 注释）；grow=true 时改用 Grow(1) 吃掉剩余空间，把同行按钮顶到右边（用于工具页等
+// 卡片宽度确定、无拖拽侧栏的静态布局，不会触发反馈环）。
 // inputBox renders one themed single-line text box shared by field() and the inline
-// "label + input + button" row so they look identical. The width w is pinned by the
-// caller (FixWidth), not Grow(1), to avoid Shirei's flex feedback loop (see field).
-func inputBox(buf *string, w float32) {
+// "label + input + button" row. width: grow=false pins FixWidth(w) (used by field in the
+// resizable sidebar, avoiding Shirei's flex feedback loop); grow=true uses Grow(1) to
+// consume the remaining space and push a same-row button to the right (safe in static
+// card layouts like the Tools page where the card width is fixed).
+func inputBox(buf *string, w float32, grow bool) {
 	// 输入框尺寸契约（与 Shirei 原生 TextInputExt 一致，保证文本垂直居中）：
 	// 容器 Padding 必须与 cfg.Padding 完全相同，且容器高度 = 单行字高 + 上下内边距。
 	// 这样内容区高度恰等于文本视口高度 availH，文本 top-align 即精确居中；若容器过高
@@ -172,7 +176,15 @@ func inputBox(buf *string, w float32) {
 	inCfg.CaretColor = Th.TextPrimary  // 光标色同向
 	inCfg.Padding = Vec4{4, 4, 4, 4}   // 四边内边距；下方 PadVec 必须与之完全一致
 	inBoxH := inCfg.FontSize + inCfg.Padding[1] + inCfg.Padding[3] // lineHeight + 上下内边距
-	Container(Attrs(FixWidth(w), FixHeight(inBoxH), Focusable, Corners(6),
+	// 宽度属性：grow 时用 Grow(1) 吃掉剩余空间（按钮顶右），否则 FixWidth(w) 钉死。
+	// Width attr: Grow(1) when grow (pushes button to the right edge), else pinned FixWidth.
+	var widthAttr AttrsFn
+	if grow {
+		widthAttr = Grow(1)
+	} else {
+		widthAttr = FixWidth(w)
+	}
+	Container(Attrs(widthAttr, FixHeight(inBoxH), Focusable, Corners(6),
 		fillBg(Th.PanelBg), BorderWidth(1), BorderColorVec(Th.PanelBorder),
 		PadVec(inCfg.Padding), Clip), func() {
 		if IsHovered() {

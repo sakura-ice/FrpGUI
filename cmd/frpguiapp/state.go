@@ -34,8 +34,8 @@ var appState = struct {
 	logStick bool     // 日志是否处于「钉住底部」模式（用户上滑查看历史时取消，滚回底部恢复） / whether the log is pinned to the bottom (unpinned when the user scrolls up, re-pinned at bottom)
 	selfCheck     bool     // 启动自检是否已执行（仅首帧执行一次） / Whether the startup self-check has run (once, on the first frame)
 	activeTab    string   // 当前顶部标签页：server / proxy / tools / log / current top tab
-	profileNewBuf   string // 新建档案名输入缓冲 / new-profile name input buffer
-	profileRenameBuf string // 重命名档案名输入缓冲 / rename-profile name input buffer
+	profileNewBuf   string // 新建预设名输入缓冲 / new-profile name input buffer
+	profileRenameBuf string // 重命名预设名输入缓冲 / rename-profile name input buffer
 	netTest      netTestState // 连通性/延迟测试的状态与结果 / connectivity/latency test state + result
 }{
 	selected: -1,          // 默认未选中任何代理 / no proxy selected by default
@@ -220,7 +220,7 @@ type serverBuf struct {
 }
 
 // loadConfigBuffers 用当前 appState.cfg 回填所有字符串缓冲（服务端端口、服务端整数字段）。
-// 在首次加载配置、导入配置、切换档案后调用，确保输入框显示的是磁盘上的真实值。
+// 在首次加载配置、导入配置、切换预设后调用，确保输入框显示的是磁盘上的真实值。
 // loadConfigBuffers refills every string buffer (server port + server ints) from the current
 // appState.cfg. Call after first load, config import, or profile switch so inputs show the
 // on-disk values.

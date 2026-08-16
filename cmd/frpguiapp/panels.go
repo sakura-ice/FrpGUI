@@ -78,7 +78,7 @@ func RootView() {
 
 	Container(Attrs(rootAttrs...), func() {
 		MenuBar()
-		// 控制条（状态/启停/已加载档案/导入导出）放在标签页上方（用户要求）。
+		// 控制条（状态/启停/已加载预设/导入导出）放在标签页上方（用户要求）。
 		// The control strip (status/start-stop/loaded profile/import-export) sits above
 		// the tab strip (per user request).
 		ControlPanel()
@@ -151,7 +151,7 @@ func TabBar() {
 	})
 }
 
-// ControlPanel 控制区：启动/停止 + 当前档案 + 导入/导出配置。
+// ControlPanel 控制区：启动/停止 + 当前预设 + 导入/导出配置。
 // ControlPanel: start/stop controls + current profile + import/export config.
 func ControlPanel() {
 	Container(Attrs(Gap(8), fillBg(Th.PanelBg), Pad(10), Corners(8), Expand), func() {
@@ -182,7 +182,7 @@ func ControlPanel() {
 				}
 			}
 		})
-		// 第二行：当前档案名 + 导入/导出。
+		// 第二行：当前预设名 + 导入/导出。
 		// Row 2: current profile name + import/export.
 		Container(Attrs(Row, Expand, CrossMid, Gap(8)), func() {
 			Container(Attrs(Row, CrossMid, Gap(0)), func() {
@@ -430,10 +430,10 @@ func ProxyEditorPanel() {
 	})
 }
 
-// ToolsPanel 工具页：多配置档案 + 连通性/延迟测试 + 开机自启。
+// ToolsPanel 工具页：多配置预设 + 连通性/延迟测试 + 开机自启。
 // ToolsPanel: the tools page — multi-profile management + connectivity/latency tests +
 // autostart.
-// profileActionRow 一行「标签 + 输入框 + 操作按钮」：用于工具页的「新建/重命名档案」。
+// profileActionRow 一行「标签 + 输入框 + 操作按钮」：用于工具页的「新建/重命名预设」。
 // 输入框宽度从面板可用宽扣掉标签列、按钮估算宽与间距后钉死，避免在卡片内与按钮同排时
 // 沿用 field 的全局 formWidth 计算（未计入卡片内边距与按钮），导致输入框过宽、按钮被挤出。
 // profileActionRow lays out one "label + input + action button" row, used by the Tools
@@ -441,19 +441,17 @@ func ProxyEditorPanel() {
 // minus the label column, an estimated button width and gaps, so it doesn't overflow
 // (field's global formWidth math ignores the card padding and the button).
 func profileActionRow(labelKey, btnKey string, buf *string, onClick func()) {
+	// 一行「标签 + 输入框(fill) + 按钮」：输入框用 Grow(1) 吃掉剩余空间，
+	// 按钮被顶到卡片最右边，消除按钮右侧大片留白。工具页卡片宽度确定、无拖拽侧栏，
+	// 用 Grow(1) 不会触发 Shirei 的伸缩反馈环（与 field 的固定宽场景不同）。
+	// One "label + input(fill) + button" row: the input uses Grow(1) to consume the
+	// remaining space, pushing the button to the card's right edge (no whitespace after it).
+	// The Tools card has a fixed width and no resizable sidebar, so Grow(1) is safe here.
 	Container(Attrs(Row, CrossMid, Gap(6), MinHeight(30), Expand), func() {
 		Container(Attrs(FixWidth(formLabelW), NoClip), func() {
 			Label(T(labelKey))
 		})
-		// 行内可用宽 = 表单宽 - 卡片左右内边距(10×2=20)；再扣标签列、按钮估算宽与间距。
-		// 工具页现已拍平为单一卡片（无内嵌子卡片），故只扣一层卡片内边距。
-		// 按钮估算宽偏宽（中文 2~4 字 + 内边距约 100），确保输入框不会被挤窄到把按钮挤出。
-		const btnEst float32 = 100
-		inW := formWidth - 20 - formLabelW - 6 - btnEst - 6
-		if inW < 80 {
-			inW = 80 // 窄窗下限，避免输入框消失 / floor for very narrow windows
-		}
-		inputBox(buf, inW)
+		inputBox(buf, 0, true)
 		if btn(T(btnKey)) && strings.TrimSpace(*buf) != "" {
 			onClick()
 		}
@@ -463,91 +461,114 @@ func profileActionRow(labelKey, btnKey string, buf *string, onClick func()) {
 func ToolsPanel() {
 	// 整页单一卡片（PanelBg），与「服务端」「代理」页同一风格；各组用加粗小标题区分，
 	// 不再用内嵌子卡片（RowBgA 浅色块），避免与其它页面风格脱节。
+	// 三大类（配置预设 / 网络测试 / 开机自启）各自包成一个单元：单元内标题与内容间距小、
+	// 单元之间间距大（Viewport 的 Gap），层次更清晰，不再挤成一团。
 	// A single page-wide card (PanelBg), matching the Server/Proxy pages; groups are separated
-	// by bold sub-headers instead of nested sub-cards (the faint RowBgA insets felt inconsistent).
+	// by bold sub-headers instead of nested sub-cards. The three top-level groups (profiles /
+	// network tests / autostart) are each wrapped in a unit: tight gap inside a unit, large gap
+	// between units (the Viewport's Gap), so the hierarchy reads clearly.
 	Container(Attrs(FixWidth(formWidth), Grow(1), Gap(10), fillBg(Th.PanelBg), Pad(10), Corners(8)), func() {
-		Container(Attrs(Viewport, Grow(1), Gap(10)), func() {
+		Container(Attrs(Viewport, Grow(1), Expand, Gap(24)), func() {
 			ScrollOnInput()
 			ScrollBars()
 
-			// 多配置档案 / multi-config profiles
-			Label(T("tool_profiles"), FontWeight(WeightBold))
-			Container(Attrs(Gap(6), Expand), func() {
-				Label(Tf("tool_profile_current", activeProfile))
-				// 档案切换：每个档案一个按钮，当前档案用强调色高亮（与菜单、按钮风格一致）。
-				// Profile switch: one button per profile; the active one is highlighted with the
-				// accent, consistent with the menu and buttons elsewhere.
-				Container(Attrs(Gap(6), Expand), func() {
-					for _, name := range ListProfiles() {
-						n := name
-						cur := n == activeProfile
-						Container(Attrs(Row, CrossMid, Pad2(4, 10), Corners(4), NoClip,
-							fillBg(Th.ButtonBg), BorderWidth(1), BorderColorVec(Th.ButtonBg)), func() {
-							if cur {
-								ModAttrs(fillBg(Th.Accent), BorderColorVec(Th.Accent))
-							} else if IsHovered() {
-								ModAttrs(fillBg(Th.ButtonBgHover))
-							}
-							st := ProcessButtonEvents(false)
-							Label(n, TextColorVec(Th.ButtonText))
-							if st.Clicked && !cur {
-								SwitchProfile(n)
-							}
-						})
+			// 多配置预设 / multi-config profiles
+			Container(Attrs(Expand, Gap(8)), func() {
+				// 标题行：左侧「配置预设」加粗，右侧顶住右边放「删除预设」按钮
+				// （与「服务端」页标题+右侧按钮同一布局）。删除预设不在底部列表区，移到标题右侧。
+				// Header row: bold "profiles" on the left; the "delete profile" button is pinned to
+				// the right (same layout as other pages' title + right button). The delete button
+				// moves from the bottom area up to the title's right.
+				Container(Attrs(Row, Expand, CrossMid, Gap(8)), func() {
+					Label(T("tool_profiles"), FontWeight(WeightBold))
+					Filler(1)
+					if btn(T("tool_profile_delete")) {
+						DeleteProfile(activeProfile)
 					}
 				})
-				profileActionRow("tool_new_profile", "tool_profile_create", &appState.profileNewBuf, func() {
-					NewProfile(strings.TrimSpace(appState.profileNewBuf))
-					appState.profileNewBuf = ""
+				Container(Attrs(Gap(6), Expand), func() {
+					// 预设切换：每个预设一个按钮，当前预设用强调色高亮；横向排列、排满自动换行。
+					// Profile switch: one button per profile; the current one is highlighted with the
+					// accent; laid out horizontally and wrapped.
+					Container(Attrs(Row, Expand, CrossMid, Gap(6), Wrap), func() {
+						for _, name := range ListProfiles() {
+							n := name
+							cur := n == activeProfile
+							Container(Attrs(Row, CrossMid, Pad2(4, 10), Corners(4), NoClip,
+								fillBg(Th.ButtonBg), BorderWidth(1), BorderColorVec(Th.ButtonBg)), func() {
+								if cur {
+									ModAttrs(fillBg(Th.Accent), BorderColorVec(Th.Accent))
+								} else if IsHovered() {
+									ModAttrs(fillBg(Th.ButtonBgHover))
+								}
+								st := ProcessButtonEvents(false)
+								Label(n, TextColorVec(Th.ButtonText))
+								if st.Clicked && !cur {
+									SwitchProfile(n)
+								}
+							})
+						}
+					})
+					profileActionRow("tool_new_profile", "tool_profile_create", &appState.profileNewBuf, func() {
+						NewProfile(strings.TrimSpace(appState.profileNewBuf))
+						appState.profileNewBuf = ""
+					})
+					profileActionRow("tool_profile_rename", "tool_profile_rename_btn", &appState.profileRenameBuf, func() {
+						RenameProfile(activeProfile, strings.TrimSpace(appState.profileRenameBuf))
+						appState.profileRenameBuf = ""
+					})
 				})
-				profileActionRow("tool_profile_rename", "tool_profile_rename_btn", &appState.profileRenameBuf, func() {
-					RenameProfile(activeProfile, strings.TrimSpace(appState.profileRenameBuf))
-					appState.profileRenameBuf = ""
-				})
-				if btn(T("tool_profile_delete")) {
-					DeleteProfile(activeProfile)
-				}
 			})
 
 			// 网络测试 / network tests
-			Label(T("tool_net"), FontWeight(WeightBold))
-			Container(Attrs(Gap(8), Expand), func() {
-				Container(Attrs(Row, CrossMid, Gap(8)), func() {
-					if btn(T("tool_connectivity_test")) && !appState.netTest.testing {
-						triggerConnectivity()
-					}
-					if btn(T("tool_latency_test")) && !appState.netTest.testing {
-						triggerLatency()
-					}
+			Container(Attrs(Expand, Gap(8)), func() {
+				Label(T("tool_net"), FontWeight(WeightBold))
+				Container(Attrs(Gap(8), Expand), func() {
+					// 连通性测试：按钮单独一行，结果显示在按钮右侧。
+					// Connectivity: button on its own row, result shown to its right.
+					Container(Attrs(Row, CrossMid, Gap(8), Expand), func() {
+						if btn(T("tool_connectivity_test")) && !appState.netTest.testing {
+							triggerConnectivity()
+						}
+						if r := netConnResult(); r != "" {
+							Label(r, TextColorVec(Th.TextSecondary))
+						}
+					})
+					// 延迟测试：按钮单独一行，结果显示在按钮右侧。
+					// Latency: button on its own row, result shown to its right.
+					Container(Attrs(Row, CrossMid, Gap(8), Expand), func() {
+						if btn(T("tool_latency_test")) && !appState.netTest.testing {
+							triggerLatency()
+						}
+						if r := netLatencyTxt(); r != "" {
+							Label(r, TextColorVec(Th.TextSecondary))
+						}
+					})
 				})
-				if r := netConnResult(); r != "" {
-					Label(r, TextColorVec(Th.TextSecondary))
-				}
-				if r := netLatencyTxt(); r != "" {
-					Label(r, TextColorVec(Th.TextSecondary))
-				}
 			})
 
 			// 开机自启 / autostart
-			Label(T("tool_autostart"), FontWeight(WeightBold))
-			Container(Attrs(Gap(8), Expand), func() {
-				enabled := isAutostartEnabled()
-				Label(Tf("tool_autostart_status", boolText(enabled)), TextColorVec(Th.TextSecondary))
-				Container(Attrs(Row, CrossMid, Gap(8)), func() {
-					if btn(T("tool_autostart_on")) {
-						if err := enableAutostart(); err != nil {
-							pushAppLogErr(Tf("log_autostart_fail", err.Error()))
-						} else {
-							pushAppLog(T("log_autostart_on"))
+			Container(Attrs(Expand, Gap(8)), func() {
+				Label(T("tool_autostart"), FontWeight(WeightBold))
+				Container(Attrs(Gap(8), Expand), func() {
+					enabled := isAutostartEnabled()
+					Label(Tf("tool_autostart_status", boolText(enabled)), TextColorVec(Th.TextSecondary))
+					Container(Attrs(Row, CrossMid, Gap(8)), func() {
+						if btn(T("tool_autostart_on")) {
+							if err := enableAutostart(); err != nil {
+								pushAppLogErr(Tf("log_autostart_fail", err.Error()))
+							} else {
+								pushAppLog(T("log_autostart_on"))
+							}
 						}
-					}
-					if btn(T("tool_autostart_off")) {
-						if err := disableAutostart(); err != nil {
-							pushAppLogErr(Tf("log_autostart_fail", err.Error()))
-						} else {
-							pushAppLog(T("log_autostart_off"))
+						if btn(T("tool_autostart_off")) {
+							if err := disableAutostart(); err != nil {
+								pushAppLogErr(Tf("log_autostart_fail", err.Error()))
+							} else {
+								pushAppLog(T("log_autostart_off"))
+							}
 						}
-					}
+					})
 				})
 			})
 		})

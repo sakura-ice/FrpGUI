@@ -127,24 +127,33 @@ func buildLight(d themeDef) theme {
 	if !neutral {
 		cf = 1
 	}
-	// 交互色：中性主题不加饱和增量（强调色/选中边保持纯灰）；彩色主题加 bump 让强调色更鲜亮。
-	// Interaction colors: neutral themes stay gray; colored themes add bump for a vivid accent.
-	bump := float32(0)
+	// 交互色：中性主题不加饱和增量（强调色/选中边保持纯灰）；彩色主题加 rb 让边框/输入框
+	// 悬停圈更清晰，但「选中/强调填充」用 accentSat（仅 d.Sat+light_tint，不加 bump），保持
+	// 马卡龙柔和浅彩、不把饱和度顶到 100，避免深重色块与满屏浅色按钮形成刺眼「双色」对比。
+	// Interaction colors: neutral themes stay gray; colored themes add rb for sharper borders /
+	// input hover rings, but the selected/accent FILL uses accentSat (just d.Sat+light_tint, no
+	// bump) so it reads as a soft macaron pastel rather than a deep saturated block that clashes
+	// with the pastel buttons around it.
 	rb := float32(0)
 	if !neutral {
-		bump = 22
 		rb = 18
 	}
-	// 选中/强调亮度：浅色模式用户要求更浅（白底上更素雅），故中性主题取 62，彩色主题保留 50。
-	// Selected/accent lightness: light mode wants a LIGHTER gray (subtle on white) → 62 for
-	// neutral; colored themes keep 50.
-	accentL := float32(50)
+	// 选中/强调填充：浅色模式走马卡龙浅彩——中性主题用浅灰（70），彩色主题用更淡的柔和浅彩
+	// （L≈76、饱和仅 d.Sat+light_tint）：L 从 70 再提一档，让红/粉等高饱和色在白底上更素雅、
+	// 不再显浓重；深色文字对比仍充足。不再用 L=50 的深重色块。
+	// Selected/accent fill: light mode uses macaron pastels — neutral gets light gray (62);
+	// colored themes get an even softer pastel (L≈76, saturation only d.Sat+light_tint): bumped
+	// from 70 so high-saturation hues (red/pink) read lighter on white, not heavy; dark text still
+	// has enough contrast. No longer the deep L=50 block.
+	accentL := float32(76)
+	accentSat := d.Sat + a*cf // 仅基础饱和 + 浅色微 tint，不加 bump / base sat + light tint only
 	selBorderL := float32(45)
 	fieldBorderL := float32(42)
 	if neutral {
-		accentL = 62
-		selBorderL = 58
-		fieldBorderL = 55
+		accentL = 70
+		accentSat = 0
+		selBorderL = 64
+		fieldBorderL = 59
 	}
 	return theme{
 		Name:              d.Name,
@@ -164,12 +173,12 @@ func buildLight(d themeDef) theme {
 		RowBgA:            hsl(d.Hue, d.Sat+6*cf, 97, 1),
 		RowBgB:            hsl(d.Hue, d.Sat+6*cf, 93, 1),
 		DragLineBg:        hsl(d.Hue, d.Sat+10*cf, 85, 1),
-		DragLineHover:     hsl(d.Hue, d.Sat+a*cf+bump, accentL, 1),
+		DragLineHover:     hsl(d.Hue, accentSat, accentL, 1),
 		StripBg:           hsl(d.Hue, d.Sat+a*cf, 91, 1),
 		OverlayBg:         hsl(d.Hue, d.Sat, 0, 0.4),
 		FieldHoverBorder:  hsl(d.Hue, d.Sat+a*cf+rb, fieldBorderL, 0.5),
 		BorderSubtle:      hsl(d.Hue, d.Sat+8*cf, 60, 0.16),
-		Accent:            hsl(d.Hue, d.Sat+a*cf+bump, accentL, 1),
+		Accent:            hsl(d.Hue, accentSat, accentL, 1),
 		StatusIdle:        hsl(d.Hue, d.Sat, 35, 1),
 		StatusRunning:     hsl(135, 50, 38, 1),
 		StatusError:       hsl(0, 70, 45, 1),

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mirai. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-// menu.go：顶部菜单栏（档案/主题/字体/语言/帮助）、下拉浮层机制与「关于」弹窗。
+// menu.go：顶部菜单栏（预设/主题/字体/语言/帮助）、下拉浮层机制与「关于」弹窗。
 // menu.go: top menu bar (Profile/Theme/Font/Language/Help), dropdown plumbing, and the About dialog.
 package main
 
@@ -10,8 +10,8 @@ import (
 	. "go.hasen.dev/shirei/widgets"
 )
 
-// MenuBar 顶部菜单栏：档案 / 主题 / 字体 / 语言 / 帮助。
-// 档案快速切换多配置档案；主题切换配色并热载入；字体选择并热载入全局 UI 字体；
+// MenuBar 顶部菜单栏：预设 / 主题 / 字体 / 语言 / 帮助。
+// 预设快速切换多配置预设；主题切换配色并热载入；字体选择并热载入全局 UI 字体；
 // 语言切换或重新载入语言包；帮助打开「关于」小弹窗（不写入日志）。
 // MenuBar is the top bar: Profile / Theme / Font / Language / Help.
 // Profile switches multi-config profiles; Theme switches the palette and hot-reloads;
@@ -19,8 +19,8 @@ import (
 // pack; Help opens the About dialog (not logged).
 func MenuBar() {
 	Container(Attrs(Row, CrossMid, Gap(8), Pad2(8, 12), MinHeight(44), Expand, fillBg(Th.MenuBarBg)), func() {
-		// 档案：列出所有多配置档案，点击即切换（停 frpc→保存当前→载入目标）；
-		// 当前激活档案在名字后追加「（当前）」。管理（新建/重命名/删除）统一在
+		// 预设：列出所有多配置预设，点击即切换（停 frpc→保存当前→载入目标）；
+		// 当前激活预设在名字后追加「（当前）」。管理（新建/重命名/删除）统一在
 		// 「工具」标签页完成，菜单只负责快速切换，避免在此堆砌操作。
 		// Profiles: list every multi-config profile; clicking switches (stop frpc → save current
 		// → load target). The active profile is marked with "(current)". Full management (new/
