@@ -163,24 +163,51 @@ dark_accent_l = 62           # 可选：深色模式强调色亮度 L（越高�
 
 ```
 FrpGUI/
-├── cmd/frpguiapp/        # 程序入口与全部 GUI / 进程 / 配置 / 托盘 / 语言源码
-│   ├── main.go           # 入口：偏好、语言、配置加载、窗口/图标/托盘初始化
-│   ├── panels.go         # 主界面（RootView）与各面板、托盘命令消费
-│   ├── menu.go           # 顶部菜单（档案 / 主题 / 字体 / 语言 / 帮助）与字体弹窗
-│   ├── handlers.go       # 按钮回调（启动/停止/保存/导入导出）
-│   ├── config.go         # frpc.toml 读写
-│   ├── prefs.go          # settings.json 偏好持久化（含 log_level）
-│   ├── logger.go         # 异步分级按天分目录文件日志（app / frpc 两个日志器）
-│   ├── process*.go       # frpc 子进程管理（平台拆分）
-│   ├── locale_*.go       # OS 语言推断（平台拆分）
-│   ├── tray_*.go         # 系统托盘（Windows 实装 / 其它平台空实现）
-│   └── icon/             # 图标源资源（PNG / ICO embed）；Windows 编译资源为 cmd/frpguiapp/resource_windows.syso
-├── lang/                 # 语言包（zh-CN.toml / en.toml …）
-├── docs/                 # 踩坑记录与说明文档
-├── frpc.example.toml     # 配置模板（可入库）
+├── cmd/frpguiapp/                 # 全部源码（package main，按职责拆分同包多文件）
+│   ├── main.go                    # 入口：偏好/语言/配置加载、窗口/图标/托盘初始化、退出清理
+│   ├── state.go                   # 全局应用状态（日志版本、选区、当前标签等）
+│   ├── panels.go                  # 主界面 RootView 与 服务端/代理/工具/日志 四个面板
+│   ├── menu.go                    # 顶部菜单（档案/主题/字体/语言/帮助）与字体弹窗
+│   ├── handlers.go                # 按钮回调（启动/停止/保存/导入导出/诊断）
+│   ├── widgets.go                 # 复用的小型 UI 控件
+│   ├── config.go                  # frpc.toml 全字段读写（自定义 Marshal/Unmarshal）
+│   ├── prefs.go                   # settings.json 偏好持久化（语言/字体/日志级别/主题）
+│   ├── profiles.go                # 多配置预设（profiles/<name>.toml 管理）
+│   ├── clear_creds.go             # 清除凭据入口（与脱敏白名单同步）
+│   ├── logger.go                  # 异步、分级、按天分目录文件日志（app / frpc 两个日志器）
+│   ├── crash.go                   # 未捕获 panic 落盘崩溃日志
+│   ├── diagnostics.go             # 导出诊断信息（脱敏 settings + frpc + 日志打包）
+│   ├── process.go                 # frpc 子进程管理（通用 FrpcManager + 日志采集）
+│   ├── process_{windows,other}.go # 启动 frpc 的平台拆分
+│   ├── stop_{windows,other}.go    # 停止 frpc 的平台拆分（SIGTERM / 强杀回退）
+│   ├── integrity.go               # frpc 二进制完整性校验（SHA256 比对基准）
+│   ├── netcheck.go                # 后台连通性 / 延迟测试
+│   ├── tray_windows.go            # 系统托盘（Windows 实装，子类化 WM_CLOSE）
+│   ├── tray_{common,other}.go     # 托盘公共逻辑 / 非 Windows 空实现
+│   ├── single_instance_{windows,other}.go  # 单实例锁（平台拆分）
+│   ├── startup_{windows,linux,darwin}.go   # 开机自启（平台拆分）
+│   ├── theme.go                   # 主题（单一维度，hue+sat 派生 25 个语义角色）
+│   ├── lang.go                    # 语言包加载与动态枚举
+│   ├── locale_{windows,other}.go  # OS 语言推断（平台拆分）
+│   ├── filepicker.go              # 自绘纯 Go 文件选择弹窗（替代 sqweek/dialog）
+│   ├── confirm.go                 # 通用确认弹窗
+│   ├── icon/                      # 图标源（icon.png 经 go:embed；Windows 资源 resource_windows.syso）
+│   └── *_test.go                  # 14 个测试文件（覆盖率门禁 go test -race）
+├── lang/                          # 16 份语言包（zh-CN/zh-TW/en + 13 种其它语言）
+├── theme/                         # 6 份彩色主题（blue/coffee/green/mint/orange/pink）；minimal/dark 为内置
+├── profiles/                      # 多配置预设（运行期用户数据，含明文 Token，已被 .gitignore 排除，不入库）
+├── tools/                         # 构建与供应链工具：build.go（跨平台构建）、sbom.go（SBOM 生成）
+├── docs/                          # 架构/踩坑/发布/安全 文档（ARCHITECTURE/DEVELOPMENT_PITFALLS/RELEASE + 中文踩坑）
+├── frp_*/                         # 官方 frpc 解压目录（运行期放置 frpc 二进制；gitignored，不入库）
+├── logs/                          # 运行期日志（按月分目录；gitignored）
+├── frpc.example.toml              # 配置示例模板（可入库）
 ├── go.mod / go.sum
+├── Makefile                       # ci / build / sbom / supply-chain 等目标
+├── README.md / README_EN.md / CONTRIBUTING.md / SECURITY.md
 └── .gitignore
 ```
+
+> 注：运行期生成的 `frpc.toml`（默认配置）与构建产物 `FrpGUI(.exe)`、以及 `profiles/`、`frp_*/`、`logs/` 均被 `.gitignore` 排除，不入库；仓库内 `theme/` 仅含 6 份彩色范例，`minimal`/`dark` 为主题内置、无需文件。
 
 ---
 

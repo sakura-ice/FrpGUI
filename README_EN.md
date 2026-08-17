@@ -170,24 +170,51 @@ The remaining roles are derived automatically from hue/sat (light themes via `bu
 
 ```
 FrpGUI/
-├── cmd/frpguiapp/        # Entry point and all GUI / process / config / tray / i18n sources
-│   ├── main.go           # Entry: prefs, language, config load, window/icon/tray init
-│   ├── panels.go         # Main UI (RootView) and panels, drains tray commands
-│   ├── menu.go           # Top menu (font/language/help) and font popup
-│   ├── handlers.go       # Button callbacks (start/stop/save/import/export)
-│   ├── config.go         # frpc.toml read/write
-│   ├── prefs.go          # settings.json preference persistence (incl. log_level)
-│   ├── logger.go         # async, leveled, day-partitioned file logger (app / frpc)
-│   ├── process*.go       # frpc child-process management (platform split)
-│   ├── locale_*.go       # OS language detection (platform split)
-│   ├── tray_*.go         # System tray (Windows impl / empty impl elsewhere)
-│   └── icon/             # Icon assets (PNG embed + Windows .syso)
-├── lang/                 # Language packs (zh-CN.toml / en.toml …)
-├── docs/                 # Pitfall notes and docs
-├── frpc.example.toml     # Config template (committed)
+├── cmd/frpguiapp/                 # All sources (package main, split into same-package files by concern)
+│   ├── main.go                    # Entry: prefs/language/config load, window/icon/tray init, exit cleanup
+│   ├── state.go                   # Global app state (log version, log selection, active tab, ...)
+│   ├── panels.go                  # RootView and the Server/Proxy/Tools/Log panels
+│   ├── menu.go                    # Top menu (Profile/Theme/Font/Language/Help) and font popup
+│   ├── handlers.go                # Button callbacks (start/stop/save/import/export/diagnostics)
+│   ├── widgets.go                 # Reusable small UI widgets
+│   ├── config.go                  # frpc.toml full-field read/write (custom Marshal/Unmarshal)
+│   ├── prefs.go                   # settings.json persistence (lang/font/log level/theme)
+│   ├── profiles.go                # Multi-config profiles (profiles/<name>.toml management)
+│   ├── clear_creds.go             # Clear-credentials entry (shares the redaction allow-list)
+│   ├── logger.go                  # Async, leveled, day-partitioned file logger (app / frpc)
+│   ├── crash.go                   # Persists uncaught panics to a crash log
+│   ├── diagnostics.go             # Exports diagnostics (redacted settings + frpc + logs in a zip)
+│   ├── process.go                 # frpc child-process manager (FrpcManager + log capture)
+│   ├── process_{windows,other}.go # Platform split for starting frpc
+│   ├── stop_{windows,other}.go    # Platform split for stopping frpc (SIGTERM / hard-kill fallback)
+│   ├── integrity.go               # frpc binary integrity check (SHA256 vs baseline)
+│   ├── netcheck.go                # Background connectivity / latency test
+│   ├── tray_windows.go            # System tray (Windows impl, subclasses WM_CLOSE)
+│   ├── tray_{common,other}.go     # Tray shared logic / empty impl elsewhere
+│   ├── single_instance_{windows,other}.go  # Single-instance lock (platform split)
+│   ├── startup_{windows,linux,darwin}.go   # Autostart (platform split)
+│   ├── theme.go                   # Theming (single dimension; hue+sat derive 25 semantic roles)
+│   ├── lang.go                    # Language-pack loading and dynamic enumeration
+│   ├── locale_{windows,other}.go  # OS language detection (platform split)
+│   ├── filepicker.go              # Self-drawn pure-Go file picker (replaces sqweek/dialog)
+│   ├── confirm.go                 # Generic confirmation dialog
+│   ├── icon/                      # Icon assets (icon.png via go:embed; Windows resource_windows.syso)
+│   └── *_test.go                  # 14 test files (coverage gated by go test -race)
+├── lang/                          # 16 language packs (zh-CN/zh-TW/en + 13 others)
+├── theme/                         # 6 color themes (blue/coffee/green/mint/orange/pink); minimal/dark built in
+├── profiles/                      # Multi-config presets (runtime user data w/ plaintext tokens; gitignored)
+├── tools/                         # Build & supply-chain: build.go (cross-build), sbom.go (SBOM)
+├── docs/                          # Architecture / pitfalls / release / security docs
+├── frp_*/                         # Official frpc unpack dir (drop frpc binary here at runtime; gitignored)
+├── logs/                          # Runtime logs (month-partitioned; gitignored)
+├── frpc.example.toml              # Example config template (committed)
 ├── go.mod / go.sum
+├── Makefile                       # ci / build / sbom / supply-chain targets
+├── README.md / README_EN.md / CONTRIBUTING.md / SECURITY.md
 └── .gitignore
 ```
+
+> Note: runtime-generated `frpc.toml` (default config) and the build artifact `FrpGUI(.exe)`, plus `profiles/`, `frp_*/`, `logs/` are all excluded by `.gitignore` and not committed; the committed `theme/` holds only 6 color examples, while `minimal`/`dark` are built-in and need no file.
 
 ---
 
