@@ -255,8 +255,14 @@ func ioPickerPopup() {
 						ioPickerError = ""
 					}
 				}
-				Filler(1)
-				const inW float32 = 240
+			Filler(1)
+			// 诊断模式是「另存为」语义：输入框即输出 .zip 名，加标签明确，避免被误当成选源文件。
+			// Diagnostics is a "save as" dialog: the input is the output .zip name; the label
+			// makes that explicit so it isn't mistaken for picking a source file.
+			if ioPickerKind == "diag" {
+				Label(T("dlg_diag_saveas"), FontSize(12), TextColorVec(Th.TextSecondary))
+			}
+			const inW float32 = 240
 				inCfg := TextInputConfigFromAttrs(DefaultTextInputAttrs())
 				inCfg.FontSize = 13
 				inCfg.MinWidth = 72
@@ -284,29 +290,41 @@ func ioPickerPopup() {
 				fillBg(Th.RowBgA), Corners(4), Clip), func() {
 				ScrollOnInput()
 				ScrollBars()
-				for _, e := range ioPickerCachedList(ioPickerDir) {
-					entry := e // 捕获循环变量，供点击回调使用
-					label := e.name
-					if e.isDir {
-						label += "/"
-					}
+			for _, e := range ioPickerCachedList(ioPickerDir) {
+				entry := e // 捕获循环变量，供点击回调使用
+				label := e.name
+				if e.isDir {
+					label += "/"
+				}
+				if ioPickerKind == "diag" {
+					// 纯「另存为」：列表仅作展示（显示将自动打包的日志），不可点击/悬停，
+					// 避免被误当成「勾选要导出的日志文件」——诊断包会全量收集所有 .log。
+					// Pure "save as": the list is display-only (shows the logs that will be
+					// bundled automatically), never clickable/hoverable, so it isn't mistaken
+					// for "tick which logs to export" — the bundle collects every .log anyway.
 					Container(Attrs(Row, Expand, CrossAlign(AlignMiddle), Pad2(4, 8), Gap(8),
 						fillBg(Th.PanelBg), NoClip), func() {
-						if IsHovered() {
-							ModAttrs(fillBg(Th.RowHoverBg))
-						}
-						if IsClicked() {
-							if entry.isDir {
-								ioPickerDir = filepath.Join(ioPickerDir, entry.name)
-								ioPickerName = ""
-								ioPickerError = ""
-							} else {
-								ioPickerName = entry.name
-							}
-						}
-						Label(label)
+						Label(label, TextColorVec(Th.TextSecondary))
 					})
+					continue
 				}
+				Container(Attrs(Row, Expand, CrossAlign(AlignMiddle), Pad2(4, 8), Gap(8),
+					fillBg(Th.PanelBg), NoClip), func() {
+					if IsHovered() {
+						ModAttrs(fillBg(Th.RowHoverBg))
+					}
+					if IsClicked() {
+						if entry.isDir {
+							ioPickerDir = filepath.Join(ioPickerDir, entry.name)
+							ioPickerName = ""
+							ioPickerError = ""
+						} else {
+							ioPickerName = entry.name
+						}
+					}
+					Label(label)
+				})
+			}
 			})
 			// 错误提示（若有）。
 			// Error hint (when present).
