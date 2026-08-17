@@ -64,9 +64,14 @@ type fsEntry struct {
 
 // openIOPicker 打开自绘文件选择弹窗（由 RootView 在主线程调用，承接原 pendingIO 流程）。
 // 初始目录取程序所在目录（与 findFrpc 一致，跨平台稳定；GUI/启动器打开时 CWD 不可靠）。
+// 诊断导出（diag）模式例外：直接定位到日志目录，并预填默认文件名，避免用户面对弹窗
+// 不知该做什么（诊断包会把日志与配置一起打进 .zip，用户只需选保存位置）。
 // openIOPicker opens the self-drawn picker (called on the main thread by RootView, taking over
 // the old pendingIO flow). Initial dir is the executable's directory (stable cross-platform,
-// matching findFrpc; CWD is unreliable when launched from a GUI/launcher).
+// matching findFrpc; CWD is unreliable when launched from a GUI/launcher). The diagnostics
+// export (diag) mode is the exception: it jumps straight to the log directory and pre-fills a
+// default filename, so the user isn't left staring at the popup wondering what to do (the
+// bundle already packs logs + config into a .zip; they only pick where to save it).
 func openIOPicker(kind string) {
 	ioPickerKind = kind
 	ioPickerName = ""
@@ -74,6 +79,17 @@ func openIOPicker(kind string) {
 	dir := "."
 	if exe, err := os.Executable(); err == nil {
 		dir = filepath.Dir(exe)
+	}
+	if kind == "diag" {
+		// 诊断包以日志目录为上下文，直接打开到这里；目录若尚未生成则先建好，
+		// 避免弹窗首帧就报「读取目录失败」。
+		// Diagnostics use the log dir as context; jump here directly. If it doesn't
+		// exist yet, create it so the popup doesn't open on a read error.
+		if ld := logsDir(); ld != "" {
+			_ = os.MkdirAll(ld, 0o755)
+			dir = ld
+		}
+		ioPickerName = "frpgui-diagnostics.zip"
 	}
 	ioPickerDir = dir
 	ioPickerListDir = "" // 失效缓存，首帧重新读取 / invalidate cache; re-read on first frame
@@ -218,6 +234,11 @@ func ioPickerPopup() {
 				title = T("dlg_diag_title")
 			}
 			Label(title, FontWeight(WeightBold), FontSize(16))
+			// 诊断模式额外给出用途说明，避免用户面对弹窗不知要做什么
+			// (Diagnostics mode also shows a purpose hint, so the popup's intent is obvious).
+			if ioPickerKind == "diag" {
+				Label(T("dlg_diag_hint"), FontSize(12), TextColorVec(Th.TextSecondary))
+			}
 			// 当前目录（单行展示，Clip 防溢出，过长由滚动/省略处理）。
 			// Current directory (single line, clipped against overflow).
 			Container(Attrs(Row, Expand, CrossAlign(AlignMiddle), Pad2(4, 6), Gap(6),

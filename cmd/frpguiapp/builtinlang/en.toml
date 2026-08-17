@@ -218,6 +218,7 @@ tool_diag = "Diagnostics"
 tool_export_diag = "Export diagnostics bundle"
 tool_diag_hint = "Collects logs, build info and a redacted config into a zip for support."
 dlg_diag_title = "Export diagnostics bundle"
+dlg_diag_hint = "Bundles logs and config into a .zip diagnostics file — choose where to save it"
 log_diag_exported = "Diagnostics bundle exported: %s"
 log_diag_fail = "Diagnostics export failed: %s"
 

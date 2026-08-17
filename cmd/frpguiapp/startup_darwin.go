@@ -18,6 +18,12 @@ import (
 
 const launchAgentFile = "com.frpguiapp.gui.plist"
 
+// launchAgentLabel 是 launchd 用来标识该代理的标识符（规范要求与文件名去后缀一致，
+// 不应直接把文件名当 Label 用）。
+// launchAgentLabel is the identifier launchd keys the agent on (convention: match the filename
+// minus .plist; the bare filename must not be used as the Label).
+const launchAgentLabel = "com.frpguiapp.gui"
+
 // enableAutostart 写入 LaunchAgent plist，登录时自启。
 // enableAutostart writes a LaunchAgent plist to start at login.
 func enableAutostart() error {
@@ -41,7 +47,7 @@ func enableAutostart() error {
 		"\t<key>ProgramArguments</key>\n\t<array>\n\t\t<string>%s</string>\n\t</array>\n"+
 		"\t<key>RunAtLoad</key>\n\t<true/>\n"+
 		"\t<key>KeepAlive</key>\n\t<false/>\n"+
-		"</dict>\n</plist>\n", launchAgentFile, exe)
+		"</dict>\n</plist>\n", launchAgentLabel, exe)
 	return os.WriteFile(filepath.Join(dir, launchAgentFile), []byte(plist), 0o644)
 }
 

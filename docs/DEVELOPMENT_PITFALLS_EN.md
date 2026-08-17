@@ -26,6 +26,7 @@
 16. [Build artifact runs missing language packs / themes](#16-build-artifact-runs-missing-language-packs--themes)
 17. [go:embed language-pack drift (embed vs source out of sync)](#17-goembed-language-pack-drift-embed-vs-source-out-of-sync)
 18. [Popup opened outside the render loop (hidden window + no frame scheduled)](#18-popup-opened-outside-the-render-loop-hidden-window--no-frame-scheduled)
+19. [Autostart uses per-user locations — no UAC/sudo prompt](#19-autostart-uses-per-user-locations--no-uacsudo-prompt)
 
 ---
 
@@ -417,6 +418,34 @@ Additionally, `confirmPopup()` now calls `RequestNextFrame()` at the top so the 
 **Lesson**
 - Any popup/dialog triggered "outside the render loop, with the window possibly hidden" (classic case: a Win32 tray/message callback) MUST **explicitly restore window visibility + `RequestNextFrame()` to wake the frame**, or you get the bizarre "only shows once the mouse moves over the window" behavior.
 - This is two facets of the same class of problem as section 1 of this document (hide→restore needs `WM_SIZE` to defeat the content-hash skip): section 1 solves "drawn onto a hidden window", this section solves "drawn but the frame loop was never woken"; the two often must be used together.
+
+---
+
+## 19. Autostart uses per-user locations — no UAC/sudo prompt
+
+**Symptom / question**
+When implementing an "autostart at login" toggle, it's natural to worry: does this feature have to ask the system for admin/root elevation? Will clicking "enable autostart" pop a UAC / sudo prompt or fail to write to the registry / directory?
+
+**Conclusion (key)**
+All three platform implementations use **per-user** autostart locations and therefore **need no elevation** — no permission prompt of any kind appears:
+
+| Platform | Autostart location | Elevation needed? |
+| --- | --- | --- |
+| Windows | `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run` | No (HKCU is writable by the current user) |
+| Linux | `~/.config/autostart/*.desktop` (XDG spec) | No (user home is writable) |
+| macOS | `~/Library/LaunchAgents/*.plist` | No (user home is writable) |
+
+Only "machine-wide / all-users" autostart (e.g. Windows `HKLM`, Linux `/etc/xdg/autostart`, macOS `/Library/LaunchAgents`) requires admin rights — which this project deliberately avoids, so there is no UAC/sudo risk.
+
+**Platform implementation notes (verified and hardened)**
+- **Windows**: writes the `FrpGUI` value under `HKCU\...\Run` (value is the quoted full exe path). `isAutostartEnabled()` now does an **exact full-path** comparison against what `enableAutostart` wrote (previously it only did a `Contains` on the basename, which would falsely report "enabled" when two exes share a basename in different dirs). Writing to HKCU needs no admin; only writing to HKLM would trigger UAC, which this project never does.
+- **Linux**: in a `.desktop` file the space in `Exec=` separates arguments, so an exe path containing spaces would break; the path is now escaped as `\ `. The XDG autostart file lives in the user's home, so no root is required.
+- **macOS**: a plist under `~/Library/LaunchAgents` is auto-loaded by launchd at the **next login** (no manual `launchctl load` needed); the `Label` must be the canonical identifier `com.frpguiapp.gui` (previously the filename `com.frpguiapp.gui.plist` was mistakenly used as the Label — fixed). Also in the user's home, no admin needed.
+
+**Lesson**
+- Prefer per-user locations for "autostart": no elevation, no prompt, writable under normal privileges — smoothest UX.
+- Only reach for machine-wide locations (and the elevation UI that comes with them — that's where UAC/sudo actually appear) if the product genuinely needs "autostart for all users"; don't default to it.
+- Cross-platform autostart "permissions" really come down to "does the location belong to the current user?" — if yes, no prompt; if it belongs to the system, a prompt appears.
 
 ---
 

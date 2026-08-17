@@ -10,7 +10,6 @@ package main
 
 import (
 	"os"
-	"path/filepath"
 	"strings"
 
 	"golang.org/x/sys/windows/registry"
@@ -64,5 +63,9 @@ func isAutostartEnabled() bool {
 	if err != nil {
 		return false
 	}
-	return strings.Contains(v, filepath.Base(exe))
+	// 精确比对写入时的全路径（enableAutostart 存的是带引号的完整路径），避免不同目录下
+	// 同名 exe 被误判为已启用。
+	// Match the exact full path written by enableAutostart (quoted), so an exe with the same
+	// basename in a different directory isn't mistaken for being enabled.
+	return strings.EqualFold(strings.TrimSpace(v), `"`+exe+`"`)
 }

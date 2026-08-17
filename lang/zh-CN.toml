@@ -228,6 +228,7 @@ tool_diag = "诊断支持"
 tool_export_diag = "导出诊断信息"
 tool_diag_hint = "将日志、构建信息与脱敏后的配置打包为 zip，便于提交支持。"
 dlg_diag_title = "导出诊断信息包"
+dlg_diag_hint = "将日志、配置等打包为 .zip 诊断包，请选择保存位置"
 log_diag_exported = "诊断信息包已导出：%s"
 log_diag_fail = "诊断信息导出失败：%s"
 

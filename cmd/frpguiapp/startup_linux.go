@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 const autostartDesktopFile = "frp-gui.desktop"
@@ -32,6 +33,12 @@ func enableAutostart() error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
+	// .desktop 的 Exec 中空格会被当作参数分隔符，必须转义为反斜杠空格；
+	// 其余保留字符本场景罕见，仅转义空格已覆盖绝大多数真实路径。
+	// In a .desktop Exec the space separates arguments, so it must be escaped as
+	// backslash-space; other reserved chars are rare in real exe paths, so escaping
+	// the space covers the overwhelming majority of cases.
+	exeEsc := strings.ReplaceAll(exe, " ", "\\ ")
 	content := fmt.Sprintf("[Desktop Entry]\n"+
 		"Type=Application\n"+
 		"Name=FrpGUI\n"+
@@ -39,7 +46,7 @@ func enableAutostart() error {
 		"Exec=%s\n"+
 		"Hidden=false\n"+
 		"NoDisplay=false\n"+
-		"X-GNOME-Autostart-enabled=true\n", exe)
+		"X-GNOME-Autostart-enabled=true\n", exeEsc)
 	return os.WriteFile(filepath.Join(dir, autostartDesktopFile), []byte(content), 0o644)
 }
 
