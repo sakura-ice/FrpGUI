@@ -21,6 +21,10 @@
 11. [Process management: never kill the user's own frpc](#11-process-management-never-kill-the-users-own-frpc)
 12. [Build flags and go.mod / go.sum](#12-build-flags-and-gomod--gosum)
 13. [Font / language hot-reload design](#13-font--language-hot-reload-design)
+14. [Stopping frpc misreports "connection failed" (Windows Kill exit code)](#14-stopping-frpc-misreports-connection-failed-windows-kill-exit-code)
+15. [Ephemeral hints (e.g. "copied") — avoid timers / goroutines](#15-ephemeral-hints-eg-copied--avoid-timers--goroutines)
+16. [Build artifact runs missing language packs / themes](#16-build-artifact-runs-missing-language-packs--themes)
+17. [go:embed language-pack drift (embed vs source out of sync)](#17-goembed-language-pack-drift-embed-vs-source-out-of-sync)
 
 ---
 
@@ -329,4 +333,68 @@ approach costs far less to maintain than hard-coded branches.
 
 ---
 
-_Last updated: 2026-08-14_
+## 14. Stopping frpc misreports "connection failed" (Windows Kill exit code)
+
+**Symptom**
+On Windows, after clicking Stop, the status bar still showed "connection failed", as if the stop went wrong.
+
+**Root cause (the key one)**
+An intentional stop on Windows goes through `TerminateProcess` (Kill), so frpc exits with code 1; the old wait goroutine treated any non-nil `cmd.Wait()` as `conn_failed`. On Linux/macOS a SIGTERM exit is graceful (code 0). So a user-initiated stop was misclassified as a crash / connection failure.
+
+**Fix**
+Add a `stopping` flag to `FrpcManager`: `Stop()` sets it when a stop is in progress, `Start()` clears it. The pure `exitStatus(err, intentional)` returns `stopped` when `err == nil` OR `intentional`, otherwise `conn_failed`. The wait goroutine sets status from it, no longer misreporting an intentional stop as a failure.
+
+**Lesson**
+Cross-platform process management must distinguish an intentional stop from an abnormal exit: Windows' Kill exit code differs from a graceful exit — don't treat every non-zero exit as failure.
+
+---
+
+## 15. Ephemeral hints (e.g. "copied") — avoid timers / goroutines
+
+**Symptom**
+After copying logs, show a timestamped "copied" hint next to the Copy button that vanishes after 3s; repeated copies within 3s must refresh the hint (no stacking, no new timer).
+
+**Root cause (the key one)**
+IMGUI redraws every frame; a `time.AfterFunc` / separate goroutine to "auto-dismiss" fights the render loop for state, and repeated triggers spawn stacked timers that are hard to clean up.
+
+**Fix**
+Use the "render-loop expiry check" pattern: `setCopyHint()` only writes a `logCopyHint` string plus a `logCopyHintUntil` timestamp (main thread only, no lock). While rendering, if `time.Now().Before(until)` show it and call `RequestNextFrame()` that frame to keep refreshing; on expiry clear it that frame. Repeated copies just bump `until` — natural overwrite, no stacking.
+
+**Lesson**
+For ephemeral UI state under Shirei/IMGUI, prefer "record an expiry time + check per frame" over timers/goroutines: no race, and repeated triggers overwrite naturally.
+
+---
+
+## 16. Build artifact runs missing language packs / themes
+
+**Symptom**
+After `go run ./tools` outputs the binary to `build/windows-amd64/FrpGUI.exe`, running it from that folder shows missing languages (only the 3 built-in) and themes (only the 2 built-in) — like the assets weren't shipped.
+
+**Root cause (the key one)**
+The app resolves `lang/` and `theme/` relative to the executable (`langDirs()` / `themeDirs()` prefer `<exe_dir>/lang`, with cwd only as a dev fallback). The build script only emitted the binary and never carried the runtime assets along — the output dir had no `lang/`, `theme/`.
+
+**Fix**
+After compiling, `tools/build.go` calls `copyAsset()` to recursively copy `lang/`, `theme/`, and `frpc.example.toml` into the output dir (pure-Go `copyDir` / `copyFile`, no cgo). Now `build/<platform>-amd64/` ships complete assets and runs standalone.
+
+**Lesson**
+Any app that resolves resources relative to the executable must have its build step copy runtime assets into the artifact dir, or it loses resources when run from elsewhere.
+
+---
+
+## 17. go:embed language-pack drift (embed vs source out of sync)
+
+**Symptom**
+To keep the app usable after every `lang/*.toml` is deleted, zh-CN / zh-TW / en are baked in via `go:embed`; but editing text only under repo-root `lang/` didn't change the UI after a rebuild.
+
+**Root cause (the key one)**
+The embed reads toml from `cmd/frpguiapp/builtinlang/`, a snapshot separate from repo-root `lang/`; without an explicit sync, edits to the root copy never reach the binary.
+
+**Fix**
+`tools/build.go` gained `syncBuiltinLangs()`, which mirrors `lang/{en,zh-CN,zh-TW}.toml` into `builtinlang/` before `go build`. The rule: repo-root `lang/` is the single source of truth, the embed is just a compile-time snapshot — edit once, the build syncs automatically.
+
+**Lesson**
+When `go:embed`-ing a resource that also exists as a file, add a pre-build sync step from the canonical source, or you end up with two sources of truth and edits that silently don't take effect.
+
+---
+
+_Last updated: 2026-08-17_
