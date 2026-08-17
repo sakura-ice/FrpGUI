@@ -25,6 +25,7 @@
 15. [Ephemeral hints (e.g. "copied") — avoid timers / goroutines](#15-ephemeral-hints-eg-copied--avoid-timers--goroutines)
 16. [Build artifact runs missing language packs / themes](#16-build-artifact-runs-missing-language-packs--themes)
 17. [go:embed language-pack drift (embed vs source out of sync)](#17-goembed-language-pack-drift-embed-vs-source-out-of-sync)
+18. [Popup opened outside the render loop (hidden window + no frame scheduled)](#18-popup-opened-outside-the-render-loop-hidden-window--no-frame-scheduled)
 
 ---
 
@@ -394,6 +395,28 @@ The embed reads toml from `cmd/frpguiapp/builtinlang/`, a snapshot separate from
 
 **Lesson**
 When `go:embed`-ing a resource that also exists as a file, add a pre-build sync step from the canonical source, or you end up with two sources of truth and edits that silently don't take effect.
+
+---
+
+## 18. Popup opened outside the render loop (hidden window + no frame scheduled)
+
+**Symptom**
+While frpc is running, choosing "Exit" from the system-tray right-click menu should pop a "this will stop frpc and drop the connection, continue?" confirm dialog — but in practice the dialog only appears once the mouse is moved over the app window; otherwise nothing happens.
+
+**Root cause (the key one)**
+The tray menu callback (`trayMainProc`, i.e. Shirei's main window Win32 WndProc) runs outside the render loop, and the app is usually "minimized to tray" at that moment (the window was hidden via `ShowWindow(SW_HIDE)`):
+1. The window is hidden, so even if the popup were drawn it lands on an invisible window DC — the user can't see it at all;
+2. The path that calls `openConfirm` is not inside a `RootView` frame, so nothing calls `RequestNextFrame()` to schedule the next frame. Shirei's frame loop is on-demand: with no input event it produces no new frame — so even "that one frame on the hidden window" never happens, until the mouse moves over the window and generates input that triggers a repaint.
+
+**Fix**
+Added `trayConfirmExit()`: **first `restoreMainWindow()` to make the hidden window visible → then `openConfirm()` to show the dialog → finally `requestFrame()` (`shirei.RequestNextFrame()`) to force-schedule the next frame**. All three are required:
+- Restore the window but skip the frame request: the window is visible, but the loop is still idle and the popup may not appear until input (unstable);
+- Request the frame but skip restoring the window: the frame is drawn, but onto a hidden window, so the user can't see it.
+Additionally, `confirmPopup()` now calls `RequestNextFrame()` at the top so the popup keeps driving the frame loop while open, guaranteeing the backdrop/buttons draw and stay interactive immediately (same pattern as the ephemeral hint in section 15) — robust whether the popup is opened from a menu or the tray.
+
+**Lesson**
+- Any popup/dialog triggered "outside the render loop, with the window possibly hidden" (classic case: a Win32 tray/message callback) MUST **explicitly restore window visibility + `RequestNextFrame()` to wake the frame**, or you get the bizarre "only shows once the mouse moves over the window" behavior.
+- This is two facets of the same class of problem as section 1 of this document (hide→restore needs `WM_SIZE` to defeat the content-hash skip): section 1 solves "drawn onto a hidden window", this section solves "drawn but the frame loop was never woken"; the two often must be used together.
 
 ---
 
