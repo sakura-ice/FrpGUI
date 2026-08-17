@@ -30,7 +30,7 @@ type FrpcManager struct {
 	starting     int32 // 原子标志：保证 Start 串行化，消除 check-then-act 竞态（见 Start）/ atomic flag serializing Start to kill the check-then-act race (see Start)
 	cmd          *exec.Cmd
 	running      bool
-	statusCode   string   // 状态代码：stopped / running / start-failed / conn-failed（文案经 T() 翻译） / status code, translated via T() at display time
+	statusCode   string   // 状态代码：stopped / running / start_failed / conn_failed（文案经 T() 翻译） / status code, translated via T() at display time
 	statusDetail string   // 错误详情（技术信息，附在状态文案之后，不翻译）/ technical error detail appended after the label (untranslated)
 	log          []string // 采集到的日志行（保留最近 logCap 条） / Collected log lines (kept at most logCap recent)
 }
@@ -118,7 +118,7 @@ func (m *FrpcManager) Start(configPath string) error {
 
 	bin, err := findFrpc()
 	if err != nil {
-		m.setStatus("start-failed", err.Error())
+		m.setStatus("start_failed", err.Error())
 		return err
 	}
 
@@ -135,17 +135,17 @@ func (m *FrpcManager) Start(configPath string) error {
 	hideConsole(cmd) // Windows 下阻止 frpc 弹出独立控制台窗口 / On Windows, prevent frpc from spawning its own console window
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		m.setStatus("start-failed", err.Error())
+		m.setStatus("start_failed", err.Error())
 		return err
 	}
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
-		m.setStatus("start-failed", err.Error())
+		m.setStatus("start_failed", err.Error())
 		return err
 	}
 
 	if err := cmd.Start(); err != nil {
-		m.setStatus("start-failed", err.Error())
+		m.setStatus("start_failed", err.Error())
 		return err
 	}
 
@@ -179,7 +179,7 @@ func (m *FrpcManager) Start(configPath string) error {
 		m.mu.Unlock()
 		if err != nil {
 			m.appendLog("frpc 已退出：" + err.Error())
-			m.setStatus("conn-failed", "")
+			m.setStatus("conn_failed", "")
 		} else {
 			m.setStatus("stopped", "")
 		}
@@ -292,7 +292,7 @@ func (m *FrpcManager) Status() string {
 	return label + sep + detail
 }
 
-// StatusCode 返回当前状态代码（stopped / running / start-failed / conn-failed），
+// StatusCode 返回当前状态代码（stopped / running / start_failed / conn_failed），
 // 供 UI 判断错误态（红色）等，避免依赖翻译后的文案。
 // StatusCode returns the status code so the UI can detect error states (e.g. red color)
 // without depending on the translated label text.

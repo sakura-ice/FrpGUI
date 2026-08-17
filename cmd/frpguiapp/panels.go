@@ -151,7 +151,7 @@ func ControlPanel() {
 				switch {
 				case frpc.IsRunning():
 					statusCol = Th.StatusRunning
-				case frpc.StatusCode() == "start-failed" || frpc.StatusCode() == "conn-failed":
+				case frpc.StatusCode() == "start_failed" || frpc.StatusCode() == "conn_failed":
 					statusCol = Th.StatusError
 				}
 				Label(statusTxt, TextColorVec(statusCol))
