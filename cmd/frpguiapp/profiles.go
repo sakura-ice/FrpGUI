@@ -255,8 +255,11 @@ func DeleteProfile(name string) {
 		return
 	}
 	if name == activeProfile {
-		// 先切到其它预设（会保存当前、停 frpc）。
-		// Switch to another profile first (saves current, stops frpc).
+		// 先切到其它预设（会保存当前、停 frpc）。删除当前激活预设会触发自动切换，
+		// 先记一句说明，避免日志里凭空多出一条「已切换到预设」让人误以为是手动切换。
+		// Switch to another profile first (saves current, stops frpc). Deleting the active
+		// profile triggers an auto-switch; log a note first so the later "switched" line isn't
+		// mistaken for a manual switch.
 		next := ""
 		for _, p := range list {
 			if p != name {
@@ -265,6 +268,7 @@ func DeleteProfile(name string) {
 			}
 		}
 		if next != "" {
+			pushAppLog(Tf("log_profile_switch_before_delete", name, next))
 			SwitchProfile(next)
 		}
 	}
