@@ -250,16 +250,17 @@ implementation elsewhere, keeping the default close=exit). Cross-platform symbol
 ## 10. File dialog: sqweek/dialog pulls in cgo
 
 **Symptom**
-On macOS/Linux, using `sqweek/dialog` for the "import/export config" file picker introduces a cgo
-dependency.
+Previously, on macOS/Linux the "import/export config" file picker used `sqweek/dialog`, which pulled in
+a cgo dependency.
 
 **Pitfall**
 cgo breaks the "pure-Go single binary, zero dependencies, trivial cross-compile" goal — building the
 macOS/Linux version from Windows then requires the matching platform's C toolchain, or it fails.
 
 **Status / plan**
-The project still uses `sqweek/dialog` on macOS/Linux for now. The long-term goal is to replace the file
-dialog with a pure-Go (or self-drawn) implementation to restore true cross-compilation.
+Resolved. `sqweek/dialog` has been fully removed (gone from `go.mod`/`go.sum` and all imports). The
+"import/export config" picker is now a self-drawn pure-Go IMGUI implementation (`filepicker.go`), so
+Win/macOS/Linux all build as `CGO_ENABLED=0` single binaries with no cgo toolchain needed.
 
 **Lesson**
 When chasing "zero-dependency single binary", be wary of any third-party package that brings in cgo,
