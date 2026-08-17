@@ -120,12 +120,12 @@ program:
   `settings.json` and takes effect after a restart.
 - **Non-blocking**: every log line is dispatched through a buffered channel to a background goroutine, so
   the caller never blocks (on an extreme channel overflow it drops and counts entries instead of stalling).
-- **Day-partitioned**: `logs/<YYYY-MM-DD>/app.log` and `logs/<YYYY-MM-DD>/frpc.log`, with the day's folder
-  and file created automatically at midnight rollover.
+- **Month-partitioned, day-file**: `logs/<YYYY-MM>/app-<YYYY-MM-DD>.log` and `logs/<YYYY-MM>/frpc-<YYYY-MM-DD>.log`,
+  with the day's file and month folder created automatically at midnight / month-boundary rollover.
 - **Two log files**:
-  - `app.log` — the app's own run log (self-check, config load, start/stop, import/export, errors); filtered
+  - `app-<YYYY-MM-DD>.log` — the app's own run log (self-check, config load, start/stop, import/export, errors); filtered
     by `log_level`.
-  - `frpc.log` — the raw stdout/stderr of the frpc child process, **always recorded** (frpc carries its own
+  - `frpc-<YYYY-MM-DD>.log` — the raw stdout/stderr of the frpc child process, **always recorded** (frpc carries its own
     levels, so no filtering is applied).
 - **Locations**:
   - Windows: `logs/` next to the executable (portable, colocated).
@@ -181,7 +181,7 @@ FrpGUI/
 │   ├── prefs.go                   # settings.json persistence (lang/font/log level/theme)
 │   ├── profiles.go                # Multi-config profiles (profiles/<name>.toml management)
 │   ├── clear_creds.go             # Clear-credentials entry (shares the redaction allow-list)
-│   ├── logger.go                  # Async, leveled, day-partitioned file logger (app / frpc)
+│   ├── logger.go                  # Async, leveled, month-partitioned / day-file logger (app / frpc)
 │   ├── crash.go                   # Persists uncaught panics to a crash log
 │   ├── diagnostics.go             # Exports diagnostics (redacted settings + frpc + logs in a zip)
 │   ├── process.go                 # frpc child-process manager (FrpcManager + log capture)

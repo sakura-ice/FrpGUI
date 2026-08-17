@@ -111,10 +111,10 @@ go build -ldflags="-s -w" -o FrpGUI ./cmd/frpguiapp
 
 - **分级**：`DEBUG < INFO < WARN < ERROR`，默认级别 `INFO`。级别写在 `settings.json` 的 `log_level` 字段，修改后重启生效。
 - **非阻塞**：所有日志经带缓冲的 channel 派发到后台 goroutine 写入，调用方永不阻塞（通道极端满载时丢弃并计数，避免拖慢主程序）。
-- **按天分目录**：`logs/<YYYY-MM-DD>/app.log` 与 `logs/<YYYY-MM-DD>/frpc.log`，跨零点自动新建当日目录与文件。
+- **按月分目录、按天分文件**：`logs/<YYYY-MM>/app-<YYYY-MM-DD>.log` 与 `logs/<YYYY-MM>/frpc-<YYYY-MM-DD>.log`，跨零点自动新建当日文件、跨月自动新建当月目录。
 - **两个日志文件**：
-  - `app.log` —— 程序自身运行日志（自检、配置加载、启动/停止、导入导出、错误等），受 `log_level` 过滤。
-  - `frpc.log` —— frpc 子进程的 stdout/stderr 原始输出，**始终记录**（frpc 自身已带级别，不做过滤）。
+  - `app-<YYYY-MM-DD>.log` —— 程序自身运行日志（自检、配置加载、启动/停止、导入导出、错误等），受 `log_level` 过滤。
+  - `frpc-<YYYY-MM-DD>.log` —— frpc 子进程的 stdout/stderr 原始输出，**始终记录**（frpc 自身已带级别，不做过滤）。
 - **目录位置**：
   - Windows：程序所在目录的 `logs/`（便携，随程序同目录）。
   - macOS / Linux：遵循 XDG 规范，位于用户缓存目录 `~/Library/Caches/FrpGUI/logs`（macOS）或 `$XDG_CACHE_HOME/FrpGUI/logs`（Linux）。
@@ -174,7 +174,7 @@ FrpGUI/
 │   ├── prefs.go                   # settings.json 偏好持久化（语言/字体/日志级别/主题）
 │   ├── profiles.go                # 多配置预设（profiles/<name>.toml 管理）
 │   ├── clear_creds.go             # 清除凭据入口（与脱敏白名单同步）
-│   ├── logger.go                  # 异步、分级、按天分目录文件日志（app / frpc 两个日志器）
+│   ├── logger.go                  # 异步、分级、按月分目录按天分文件日志（app / frpc 两个日志器）
 │   ├── crash.go                   # 未捕获 panic 落盘崩溃日志
 │   ├── diagnostics.go             # 导出诊断信息（脱敏 settings + frpc + 日志打包）
 │   ├── process.go                 # frpc 子进程管理（通用 FrpcManager + 日志采集）

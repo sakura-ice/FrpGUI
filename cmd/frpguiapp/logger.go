@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Mirai. All rights reserved.
 // SPDX-License-Identifier: MIT
 
-// logger.go：异步、分级、按天分目录的文件日志系统。
+// logger.go：异步、分级、按月分目录按天分文件的文件日志系统。
 //
 // 设计要点 / Design：
 //   - 非阻塞：所有写入经带缓冲 channel 派发到后台 goroutine，调用方永不阻塞
@@ -149,7 +149,7 @@ func (l *FileLogger) run() {
 	// openFor ensures the current "month-folder / day-file" is open, rolling over on a day or
 	// month change (automatic rotation); on failure it falls back to stderr. Logs are organized
 	// as "month folder (YYYY-MM) + day file (name-YYYY-MM-DD.log)": split per day for easy
-	// inspection while avoiding an unbounded pile of daily folders.
+	// inspection while avoiding an unbounded pile of monthly folders.
 	openFor := func(t time.Time) bool {
 		month := t.Format("2006-01")
 		day := t.Format("2006-01-02")
