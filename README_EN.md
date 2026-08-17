@@ -67,6 +67,13 @@ go build -ldflags="-s -w" -o FrpGUI ./cmd/frpguiapp
 
 The build output is a single binary `FrpGUI` (or `FrpGUI.exe`).
 
+> The recommended path is the repo's cross-build helper, which sets CGO / `-H windowsgui` /
+> per-platform naming for you: `go run ./tools [windows|linux|darwin]`. Artifacts go to a
+> per-platform subdir **`build/<platform>-amd64/`** (e.g. `build/windows-amd64/FrpGUI.exe`,
+> `build/linux-amd64/FrpGUI`), grouped by platform and ignored by `.gitignore`'s `build/` rule
+> (so they never pollute the repo root or get committed). The manual `go build -o` above writes
+> to whatever `-o` path you give it (usually the repo root).
+
 ---
 
 ## Usage

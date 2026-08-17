@@ -9,7 +9,9 @@
 __debug_bin*
 
 # ===== 本项目产物（跨平台） =====
-# 主程序 FrpGUI（Linux/macOS 无扩展名；Windows 已被 *.exe 覆盖）
+# 主程序 FrpGUI 现在统一输出到 build/<平台>/（见 .gitignore 的 build/ 规则），此处的 /FrpGUI
+# 仅作为手动 `go build`（未指定 -o）时落到仓库根的兜底忽略，避免误提交。
+# Linux/macOS 无扩展名；Windows 已被 *.exe 覆盖。
 /FrpGUI
 # 外部 frpc 二进制（由用户从官方 Releases 下载，不入库）
 /frpc

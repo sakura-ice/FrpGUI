@@ -15,12 +15,18 @@
 // cgo); macOS needs CGO_ENABLED=1 (cocoabackend uses AppKit via cgo), and Windows additionally gets
 // -H windowsgui (hide the console window).
 // and Windows additionally gets -H windowsgui (hide the console window).
+//
+// 构建产物统一输出到 build/<goos>-<goarch>/ 子目录（按平台区分），该目录已被 .gitignore
+// 的 build/ 规则忽略，不会误提交、也不会污染仓库根目录。
+// All artifacts go to build/<goos>-<goarch>/ (grouped by platform); build/ is gitignored, so
+// nothing pollutes the repo root or gets committed by accident.
 package main
 
 import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 )
 
@@ -61,8 +67,18 @@ func main() {
 		fmt.Fprintf(os.Stderr, "不支持的目标系统 / unsupported target: %s\n", goos)
 		os.Exit(2)
 	}
+	goarch := "amd64" // 当前仅构建 amd64（GUI 未做 386/arm 适配）/ only amd64 is built today
 
-	out := "FrpGUI"
+	// 构建产物统一输出到 build/<goos>-<goarch>/ 子目录，按平台区分，避免污染仓库根目录；
+	// 该目录已被 .gitignore 的 build/ 规则忽略，不会误提交。
+	// All artifacts go to build/<goos>-<goarch>/ so they're grouped by platform and stay out of
+	// the repo root; build/ is ignored by .gitignore.
+	outDir := filepath.Join("build", goos+"-"+goarch)
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		fmt.Fprintf(os.Stderr, "创建输出目录失败 / mkdir failed: %v\n", err)
+		os.Exit(1)
+	}
+	out := filepath.Join(outDir, "FrpGUI")
 	if goos == "windows" {
 		out += ".exe"
 	}
@@ -85,7 +101,7 @@ func main() {
 	)
 	cmd.Env = append(os.Environ(),
 		"GOOS="+goos,
-		"GOARCH=amd64",
+		"GOARCH="+goarch,
 		// Windows/Linux 后端（win32backend / x11backend / waylandbackend）均为纯 Go，可
 		// CGO_ENABLED=0 打出无 CGO 单二进制。macOS 的 cocoabackend 经 AppKit 走 cgo（Shirei
 		// 框架约束，非本应用代码），必须 CGO_ENABLED=1，且需在 macOS 上（含 Xcode Command

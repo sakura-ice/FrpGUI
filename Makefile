@@ -88,5 +88,5 @@ sbom:
 .PHONY: supply-chain
 supply-chain: build-all sbom
 	@echo ">> checksum artifacts"
-	@sha256sum FrpGUI FrpGUI.exe sbom.json > checksums.sha256 2>/dev/null || true
+	@sha256sum build/linux-amd64/FrpGUI build/windows-amd64/FrpGUI.exe sbom.json > checksums.sha256 2>/dev/null || true
 	@echo "checksums -> checksums.sha256"

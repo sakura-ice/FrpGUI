@@ -22,7 +22,7 @@ git switch dev && git pull --ff-only
 make ci
 
 # 3) 构建产物 + SBOM + 校验和（本地复核供应链步骤）
-make supply-chain        # -> FrpGUI, FrpGUI.exe, sbom.json, checksums.sha256
+make supply-chain        # -> build/linux-amd64/FrpGUI, build/windows-amd64/FrpGUI.exe, sbom.json, checksums.sha256
 
 # 4) 跨平台构建（含 macOS，仅 Mac 主机）
 make build-all           # linux + windows

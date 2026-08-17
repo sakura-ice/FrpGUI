@@ -121,14 +121,14 @@ jobs:
       - name: Generate SBOM
         run: go run ./tools sbom sbom.json
       - name: Checksum artifacts
-        run: sha256sum FrpGUI FrpGUI.exe sbom.json > checksums.sha256
+        run: sha256sum build/linux-amd64/FrpGUI build/windows-amd64/FrpGUI.exe sbom.json > checksums.sha256
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
           name: frpgui-release-artifacts
           path: |
-            FrpGUI
-            FrpGUI.exe
+            build/linux-amd64/FrpGUI
+            build/windows-amd64/FrpGUI.exe
             sbom.json
             checksums.sha256
       # 真实签名（启用前需配置对应 CI secret）：

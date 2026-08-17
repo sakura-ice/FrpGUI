@@ -22,10 +22,10 @@ cd FrpGUI
 # 本地一键质量门禁（与 CI 一致）：gofmt 检查 + vet + race 测试 + 跨平台构建
 make ci
 
-# 仅构建（推荐用统一脚本，自动处理 CGO / windowsgui）
-go run ./tools linux      # -> FrpGUI
-go run ./tools windows    # -> FrpGUI.exe
-go run ./tools darwin     # 仅 macOS 主机可行
+# 仅构建（推荐用统一脚本，自动处理 CGO / windowsgui，产物输出到 build/<平台>-amd64/）
+go run ./tools linux      # -> build/linux-amd64/FrpGUI
+go run ./tools windows    # -> build/windows-amd64/FrpGUI.exe
+go run ./tools darwin     # 仅 macOS 主机可行（输出 build/darwin-amd64/FrpGUI）
 
 # 等价于 Makefile 的 build-all（linux + windows）
 make build-all

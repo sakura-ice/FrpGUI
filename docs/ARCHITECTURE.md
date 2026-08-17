@@ -32,7 +32,7 @@ FrpGUI 是 **frpc（frp 内网穿透客户端）的图形前端**：本身不实
 | `filepicker.go` | 自绘 IMGUI 文件选择器（import/export/diag 三类） |
 | `tools/build.go` `tools/sbom.go` | 跨平台构建脚本 + SBOM 生成（独立 `tools` 包） |
 
-源码全部 `package main`，集中在 `cmd/frpguiapp/`；`tools/` 存放跨平台构建与 SBOM 脚本；根目录运行时相关资产为 `lang/`、`theme/`、`frpc.example.toml`；构建产物 `FrpGUI(.exe)` 被 `.gitignore` 排除（frpc 二进制由部署侧随附，不入库）。
+源码全部 `package main`，集中在 `cmd/frpguiapp/`；`tools/` 存放跨平台构建与 SBOM 脚本；根目录运行时相关资产为 `lang/`、`theme/`、`frpc.example.toml`；构建产物落在 `build/<平台>-amd64/`（由 `tools/build.go` 输出），被 `.gitignore` 的 `build/` 规则排除（frpc 二进制由部署侧随附，不入库）。
 
 ## 3. 并发安全契约（最重要）
 
