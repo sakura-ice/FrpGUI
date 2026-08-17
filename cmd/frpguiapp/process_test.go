@@ -5,6 +5,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -97,6 +98,39 @@ func TestFormatFrpcLine(t *testing.T) {
 			got := formatFrpcLine(c.in)
 			if got != c.want {
 				t.Errorf("formatFrpcLine(%q) = %q, want %q", c.in, got, c.want)
+			}
+		})
+	}
+}
+
+// TestExitStatus 验证进程退出错误到状态代码的映射：
+//   - 零错误 → 已停止；
+//   - 非零错误 + 主动停止（Windows 下 Kill 必然非零）→ 已停止，而非误报「连接失败」；
+//   - 非零错误 + 非主动停止（崩溃/异常）→ 连接失败。
+//
+// 这是修复「用户主动停止 frpc 后状态误报连接失败」的核心契约。
+// TestExitStatus verifies the process-exit error → status-code mapping: a zero error and a
+// non-zero error with an intentional stop both yield "stopped" (the latter fixes the
+// Windows Kill→exit-code-1 mis-report of "conn_failed"); only a non-zero error without an
+// intentional stop (a crash/abnormal exit) becomes "conn_failed".
+func TestExitStatus(t *testing.T) {
+	exitErr := &exec.ExitError{}
+	cases := []struct {
+		name        string
+		err         error
+		intentional bool
+		want        string
+	}{
+		{name: "clean_exit", err: nil, intentional: false, want: "stopped"},
+		{name: "clean_exit_intentional", err: nil, intentional: true, want: "stopped"},
+		{name: "nonzero_intentional_stop", err: exitErr, intentional: true, want: "stopped"},
+		{name: "nonzero_crash", err: exitErr, intentional: false, want: "conn_failed"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := exitStatus(c.err, c.intentional)
+			if got != c.want {
+				t.Errorf("exitStatus(err=%v, intentional=%v) = %q, want %q", c.err, c.intentional, got, c.want)
 			}
 		})
 	}

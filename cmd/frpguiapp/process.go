@@ -27,6 +27,7 @@ type FrpcManager struct {
 	starting     int32 // 原子标志：保证 Start 串行化，消除 check-then-act 竞态（见 Start）/ atomic flag serializing Start to kill the check-then-act race (see Start)
 	cmd          *exec.Cmd
 	running      bool
+	stopping     bool   // 标记「用户主动停止」：使进程退出后状态归「已停止」而非「连接失败」/ marks a user-initiated stop so the post-exit status is "stopped", not "conn_failed"
 	statusCode   string // 状态代码：stopped / running / start_failed / conn_failed（文案经 T() 翻译） / status code, translated via T() at display time
 	statusDetail string // 错误详情（技术信息，附在状态文案之后，不翻译）/ technical error detail appended after the label (untranslated)
 }
@@ -148,6 +149,7 @@ func (m *FrpcManager) Start(configPath string) error {
 	m.mu.Lock()
 	m.cmd = cmd
 	m.running = true
+	m.stopping = false // 新一轮启动清除旧的主动停止标记 / clear any stale stop flag for a fresh run
 	m.mu.Unlock()
 	m.setStatus("running", "")
 
@@ -172,15 +174,40 @@ func (m *FrpcManager) Start(configPath string) error {
 		m.mu.Lock()
 		m.running = false
 		m.cmd = nil
+		stopping := m.stopping
 		m.mu.Unlock()
 		if err != nil {
+			// 进程非零退出：用户主动停止（Windows 下 Kill 必然非零）归「已停止」，
+			// 其余视为崩溃/异常 →「连接失败」。日志仍如实记录退出错误，便于排障。
+			// Non-zero exit: a user-initiated stop (Kill is always non-zero on Windows)
+			// collapses to "stopped"; anything else is a crash/abnormal exit → "conn_failed".
+			// The log still records the raw exit error verbatim for troubleshooting.
 			m.appendLog("frpc 已退出：" + err.Error())
-			m.setStatus("conn_failed", "")
-		} else {
-			m.setStatus("stopped", "")
 		}
+		m.setStatus(exitStatus(err, stopping), "")
 	}()
 	return nil
+}
+
+// exitStatus 依据进程退出错误与是否主动停止，决定应显示的状态代码。
+// 关键修复：用户主动停止时（Windows 下 Kill 使进程以退出码 1 结束），cmd.Wait()
+// 必然返回非 nil 错误，旧逻辑会误报「连接失败」；此处把「主动停止」与「崩溃异常」
+// 区分开——前者归「已停止」，后者才归「连接失败」。Linux/macOS 通过 SIGTERM 优雅
+// 退出（退出码 0），Wait() 返回 nil，两种平台路径都正确收敛到「已停止」。
+// exitStatus maps a process-exit error and an intentional-stop flag to the status code to
+// show. Fix: a user-initiated stop (Kill makes the process exit non-zero on Windows) used to
+// be mis-reported as "conn_failed"; here we separate "intentional stop" from "abnormal
+// crash" — the former becomes "stopped", only the latter becomes "conn_failed". On
+// Linux/macOS SIGTERM exits cleanly (code 0) so Wait() returns nil, and both platform paths
+// correctly converge on "stopped".
+func exitStatus(err error, intentional bool) string {
+	if err == nil {
+		return "stopped"
+	}
+	if intentional {
+		return "stopped"
+	}
+	return "conn_failed"
 }
 
 // pump 逐行读取进程输出并追加到日志。
@@ -199,6 +226,11 @@ func (m *FrpcManager) Stop() error {
 	m.mu.Lock()
 	cmd := m.cmd
 	running := m.running
+	if running {
+		// 标记为主动停止：退出后状态归「已停止」而非「连接失败」。
+		// Mark an intentional stop so the post-exit status is "stopped", not "conn_failed".
+		m.stopping = true
+	}
 	m.mu.Unlock()
 	if !running || cmd == nil || cmd.Process == nil {
 		return fmt.Errorf("frpc 未运行")
