@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	. "go.hasen.dev/shirei"
 )
@@ -65,16 +66,15 @@ func putConfig(c Config) {
 // appState 保存跨帧的应用状态。
 // appState holds application state that persists across frames.
 var appState = struct {
-	cfg              Config
-	loaded           bool
-	selected         int       // 当前选中的代理规则索引（-1 表示未选）；用索引而非指针，避免切片扩容后指针悬空 / selected proxy index (-1 = none); index (not pointer) avoids dangling refs after slice growth
-	cfgName          string    // 当前已加载配置的文件名（控制区第二行「已加载：」后面的内容） / Currently loaded config file name (content after "已加载：" in control panel row 2)
-	serverPortBuf    string    // 服务端端口的字符串缓冲（TextInput 只接受 *string） / String buffer for the server port (TextInput only accepts *string)
-	serverBuf        serverBuf // 服务端整数字段（连接池/心跳等）的字符串缓冲 / string buffers for server int fields (pool/heartbeat/etc.)
-	edit             proxyEdit
-	appLog           []string     // 程序自身自检/事件日志（与 frpc 进程日志分离，始终显示在 GUI） / App's own self-check/event log, separate from frpc process logs
-	logLines         []string     // 合并后的日志行（程序日志 + frpc 日志），供选中复制 / merged log lines (app + frpc) for selection + copy
-	logGen           uint64       // 日志版本号：每次日志变更自增，LogPanel 据此判断是否需重建 logLines（避免每帧拷贝） / log version: bumped on every log change; LogPanel rebuilds logLines only when it changes
+	cfg           Config
+	loaded        bool
+	selected      int       // 当前选中的代理规则索引（-1 表示未选）；用索引而非指针，避免切片扩容后指针悬空 / selected proxy index (-1 = none); index (not pointer) avoids dangling refs after slice growth
+	cfgName       string    // 当前已加载配置的文件名（控制区第二行「已加载：」后面的内容） / Currently loaded config file name (content after "已加载：" in control panel row 2)
+	serverPortBuf string    // 服务端端口的字符串缓冲（TextInput 只接受 *string） / String buffer for the server port (TextInput only accepts *string)
+	serverBuf     serverBuf // 服务端整数字段（连接池/心跳等）的字符串缓冲 / string buffers for server int fields (pool/heartbeat/etc.)
+	edit          proxyEdit
+	logLines      []string // 统一日志缓冲：GUI 日志与 frpc 日志按到达顺序混合追加（GUI 行带 HH:MM:SS 前缀，
+	// frpc 行规整为 HH:MM:SS.mmm），由 logMu 保护（后台 goroutine 也会追加）；仅供界面显示与选中复制。
 	logSelA          int          // 选中行起点（行级选中）；-1 表示无选中 / selection anchor; -1 = none
 	logSelB          int          // 选中行终点 / selection focus
 	logDrag          bool         // 是否正在鼠标拖选日志行 / whether a log row drag-selection is in progress
@@ -113,19 +113,19 @@ var formWidth float32 = 680
 // frpc is the background frpc subprocess manager.
 var frpc = newFrpcManager()
 
-// logGen 是全局日志版本计数器；pushAppLog 与 frpc.appendLog 追加日志时自增，
-// LogPanel 仅在版本变化时才合并重建 logLines，避免每帧拷贝 ≤2000 字符串造成分配抖动。
-// 初始值为 1（而非 0），使首帧 logGen(初始全局) 与 appState.logGen(零值) 不相等，
-// 从而强制首帧先构建一次 logLines。
-// logGen is a global log version counter; pushAppLog and frpc.appendLog bump it whenever a
-// log line is appended, and LogPanel only rebuilds logLines when the version changes. It
-// starts at 1 (not 0) so the first frame forces an initial build of logLines.
-var logGen uint64 = 1
+// logMu 保护统一日志缓冲 appState.logLines：pushAppLog（主线程）与 frpc.appendLog（后台
+// goroutine）都会追加，且 LogPanel/copyLogSelection/clearLog 会并发读取，必须加锁。
+// logMu guards the unified log buffer appState.logLines: both pushAppLog (main thread) and
+// frpc.appendLog (background goroutine) append, and LogPanel/copyLogSelection/clearLog read
+// it concurrently, so locking is required.
+var logMu sync.Mutex
 
-// bumpLog 原子自增日志版本号（可由后台 goroutine 调用，线程安全）。
-// bumpLog atomically increments the log version (safe to call from background goroutines).
+// bumpLog 请求一次日志重绘（线程安全：Shirei 的 RequestNextFrame 为原子操作）。
+// 由后台 goroutine 调用也能安全触发即时模式重绘，使 frpc 日志实时显示。
+// bumpLog requests a log redraw (thread-safe: Shirei's RequestNextFrame is atomic). Safe to
+// call from background goroutines so frpc logs show live.
 func bumpLog() {
-	atomic.AddUint64(&logGen, 1)
+	RequestNextFrame()
 }
 
 // appFontFamily 当前选中的全局 UI 字体族名（"" = 使用 Shirei 默认回退链）。
@@ -444,14 +444,22 @@ func splitPluginParams(s string) map[string]string {
 // main thread, so no locking is needed. It also writes the line to the file log at INFO level
 // (non-blocking).
 func pushAppLog(line string) {
-	appState.appLog = append(appState.appLog, line)
-	// 程序自身日志同样上限 1000 行，与 frpc 日志一致，避免无限增长。
-	// Cap the app's own log at 1000 lines, matching the frpc log, to bound growth.
-	if len(appState.appLog) > 1000 {
-		appState.appLog = appState.appLog[len(appState.appLog)-1000:]
+	// 统一日志缓冲：GUI 自身日志加 HH:MM:SS 前缀后，按到达顺序追加到与 frpc 日志相同的
+	// 缓冲；界面因此天然按时间混合、无需重算，也不存在跨天排序问题（仅显示最近 1000 条，
+	// 更早的去磁盘文件看，那里带完整日期）。
+	// Unified buffer: the app's own log gets an HH:MM:SS prefix and is appended in arrival
+	// order to the same buffer frpc uses, so the UI shows a natural time-ordered mix with no
+	// recompute and no cross-day sort issue (only the last 1000 lines are kept on screen;
+	// older ones go to the dated file log).
+	entry := time.Now().Format("15:04:05") + " " + line
+	logMu.Lock()
+	appState.logLines = append(appState.logLines, entry)
+	if len(appState.logLines) > 1000 {
+		appState.logLines = appState.logLines[len(appState.logLines)-1000:]
 	}
-	bumpLog() // 通知 LogPanel 日志已变更，按需重建 / signal LogPanel to rebuild on demand
-	logAppInfo(line)
+	logMu.Unlock()
+	bumpLog()        // 请求日志重绘 / request a log redraw
+	logAppInfo(line) // 文件日志保留完整日期时间戳 / file log keeps the full date-time stamp
 }
 
 // pushAppLogWarn 追加一条告警级日志（GUI + 文件 WARN 级）。

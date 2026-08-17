@@ -47,7 +47,6 @@ server_title = "Cấu hình máy chủ"
 server_addr = "Địa chỉ máy chủ"
 server_port = "Cổng máy chủ"
 token = "Mã thông báo"
-save_config = "Lưu"
 
 proxy_list_title = "Danh sách proxy"
 add = "Thêm"
@@ -70,7 +69,6 @@ status_loaded_title = "Đã tải: "
 status_default_cfg = "Cấu hình mặc định"
 status_import_failed = "Nhập thất bại: %s"
 status_export_failed = "Xuất thất bại: %s"
-status_save_failed = "Lưu thất bại: %s"
 
 status_stopped = "Đã dừng"
 status_running = "Đang chạy"
@@ -88,10 +86,8 @@ log_start_failed = "Khởi chạy thất bại: %s"
 log_op_failed = "Thao tác thất bại: %s"
 log_imported = "Đã nhập cấu hình: %s"
 log_exported = "Đã xuất cấu hình: %s"
-log_saved = "Đã lưu cấu hình: %s"
 log_cfg_err = "Lỗi tải cấu hình: %s"
 log_copy = "Sao chép"
-log_copied = "Đã sao chép nhật ký vào clipboard"
 
 log_prefs_corrupt = "Tệp cài đặt bị hỏng, dùng mặc định: %s"
 
@@ -237,3 +233,4 @@ confirm_msg_clear_all = "This will blank the token/password and other secrets in
 
 # file picker traversal error (phase 4 fix)
 io_error_traversal = "Invalid path: filename cannot contain directory traversal"
+status_save_failed = "Lưu thất bại: %s"

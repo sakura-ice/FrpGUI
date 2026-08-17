@@ -56,7 +56,6 @@ server_title = "Server"
 server_addr = "Server Address"
 server_port = "Server Port"
 token = "Token"
-save_config = "Save"
 
 proxy_list_title = "Proxies"
 add = "Add"
@@ -79,7 +78,6 @@ status_loaded_title = "Loaded: "
 status_default_cfg = "Default"
 status_import_failed = "Import failed: %s"
 status_export_failed = "Export failed: %s"
-status_save_failed = "Save failed: %s"
 
 # frpc run-status codes (translated per active language; the detail is a technical error, untranslated)
 status_stopped = "Stopped"
@@ -98,10 +96,8 @@ log_start_failed = "Start failed: %s"
 log_op_failed = "Operation failed: %s"
 log_imported = "Config imported: %s"
 log_exported = "Config exported: %s"
-log_saved = "Config saved: %s"
 log_cfg_err = "Config load error: %s"
 log_copy = "Copy"
-log_copied = "Log copied to clipboard"
 
 log_prefs_corrupt = "Settings file corrupt, using defaults: %s"
 
@@ -247,3 +243,4 @@ confirm_msg_clear_all = "This will blank the token/password and other secrets in
 
 # file picker traversal error (phase 4 fix)
 io_error_traversal = "Invalid path: filename cannot contain directory traversal"
+status_save_failed = "Save failed: %s"

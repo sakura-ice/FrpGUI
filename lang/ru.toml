@@ -47,7 +47,6 @@ server_title = "Настройки сервера"
 server_addr = "Адрес сервера"
 server_port = "Порт сервера"
 token = "Токен"
-save_config = "Сохранить"
 
 proxy_list_title = "Список прокси"
 add = "Добавить"
@@ -70,7 +69,6 @@ status_loaded_title = "Загружено: "
 status_default_cfg = "Конфигурация по умолчанию"
 status_import_failed = "Ошибка импорта: %s"
 status_export_failed = "Ошибка экспорта: %s"
-status_save_failed = "Ошибка сохранения: %s"
 
 status_stopped = "Остановлен"
 status_running = "Работает"
@@ -88,10 +86,8 @@ log_start_failed = "Ошибка запуска: %s"
 log_op_failed = "Ошибка операции: %s"
 log_imported = "Конфигурация импортирована: %s"
 log_exported = "Конфигурация экспортирована: %s"
-log_saved = "Конфигурация сохранена: %s"
 log_cfg_err = "Ошибка загрузки конфигурации: %s"
 log_copy = "Копировать"
-log_copied = "Журнал скопирован в буфер обмена"
 
 log_prefs_corrupt = "Файл настроек повреждён, используются значения по умолчанию: %s"
 
@@ -237,3 +233,4 @@ confirm_msg_clear_all = "This will blank the token/password and other secrets in
 
 # file picker traversal error (phase 4 fix)
 io_error_traversal = "Invalid path: filename cannot contain directory traversal"
+status_save_failed = "Ошибка сохранения: %s"

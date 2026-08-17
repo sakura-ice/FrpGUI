@@ -48,7 +48,6 @@ server_title = "Configuración del servidor"
 server_addr = "Dirección del servidor"
 server_port = "Puerto del servidor"
 token = "Token"
-save_config = "Guardar"
 
 proxy_list_title = "Lista de proxies"
 add = "Añadir"
@@ -71,7 +70,6 @@ status_loaded_title = "Cargado: "
 status_default_cfg = "Configuración predeterminada"
 status_import_failed = "Error al importar: %s"
 status_export_failed = "Error al exportar: %s"
-status_save_failed = "Error al guardar: %s"
 
 status_stopped = "Detenido"
 status_running = "En ejecución"
@@ -89,10 +87,8 @@ log_start_failed = "Error al iniciar: %s"
 log_op_failed = "Error de operación: %s"
 log_imported = "Configuración importada: %s"
 log_exported = "Configuración exportada: %s"
-log_saved = "Configuración guardada: %s"
 log_cfg_err = "Error al cargar la configuración: %s"
 log_copy = "Copiar"
-log_copied = "Registro copiado al portapapeles"
 
 log_prefs_corrupt = "Archivo de configuración corrupto, usando valores predeterminados: %s"
 
@@ -238,3 +234,4 @@ confirm_msg_clear_all = "This will blank the token/password and other secrets in
 
 # file picker traversal error (phase 4 fix)
 io_error_traversal = "Invalid path: filename cannot contain directory traversal"
+status_save_failed = "Error al guardar: %s"

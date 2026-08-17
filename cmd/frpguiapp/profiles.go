@@ -195,6 +195,7 @@ func SwitchProfile(name string) {
 	// Refill every string buffer (ports, pool/heartbeat/admin ports…) so inputs show the new
 	// profile's on-disk values.
 	loadConfigBuffers()
+	markCfgClean() // 切换预设后以新配置为自动保存基线，避免立刻回写相同内容
 	appState.cfgName = name
 	appState.selected = -1
 	appState.edit.idx = -1

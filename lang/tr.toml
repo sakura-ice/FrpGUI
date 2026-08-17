@@ -48,7 +48,6 @@ server_title = "Sunucu yapılandırması"
 server_addr = "Sunucu adresi"
 server_port = "Sunucu portu"
 token = "Jeton"
-save_config = "Kaydet"
 
 proxy_list_title = "Vekil listesi"
 add = "Ekle"
@@ -71,7 +70,6 @@ status_loaded_title = "Yüklendi: "
 status_default_cfg = "Varsayılan yapılandırma"
 status_import_failed = "İçe aktarma başarısız: %s"
 status_export_failed = "Dışa aktarma başarısız: %s"
-status_save_failed = "Kaydetme başarısız: %s"
 
 status_stopped = "Durduruldu"
 status_running = "Çalışıyor"
@@ -89,10 +87,8 @@ log_start_failed = "Başlatma başarısız: %s"
 log_op_failed = "İşlem başarısız: %s"
 log_imported = "Yapılandırma içe aktarıldı: %s"
 log_exported = "Yapılandırma dışa aktarıldı: %s"
-log_saved = "Yapılandırma kaydedildi: %s"
 log_cfg_err = "Yapılandırma yükleme hatası: %s"
 log_copy = "Kopyala"
-log_copied = "Günlük panoya kopyalandı"
 
 log_prefs_corrupt = "Ayar dosyası bozuk, varsayılanlar kullanılıyor: %s"
 
@@ -238,3 +234,4 @@ confirm_msg_clear_all = "This will blank the token/password and other secrets in
 
 # file picker traversal error (phase 4 fix)
 io_error_traversal = "Invalid path: filename cannot contain directory traversal"
+status_save_failed = "Kaydetme başarısız: %s"

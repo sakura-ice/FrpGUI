@@ -12,16 +12,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"sync"
 	"sync/atomic"
 
 	shirei "go.hasen.dev/shirei"
 )
-
-// logCap 日志行数上限，防止内存无限增长。
-// logCap caps the number of log lines to bound memory growth.
-const logCap = 1000
 
 // FrpcManager 管理后台 frpc 子进程并采集其输出日志。
 // FrpcManager manages the background frpc subprocess and collects its output logs.
@@ -30,9 +27,8 @@ type FrpcManager struct {
 	starting     int32 // 原子标志：保证 Start 串行化，消除 check-then-act 竞态（见 Start）/ atomic flag serializing Start to kill the check-then-act race (see Start)
 	cmd          *exec.Cmd
 	running      bool
-	statusCode   string   // 状态代码：stopped / running / start_failed / conn_failed（文案经 T() 翻译） / status code, translated via T() at display time
-	statusDetail string   // 错误详情（技术信息，附在状态文案之后，不翻译）/ technical error detail appended after the label (untranslated)
-	log          []string // 采集到的日志行（保留最近 logCap 条） / Collected log lines (kept at most logCap recent)
+	statusCode   string // 状态代码：stopped / running / start_failed / conn_failed（文案经 T() 翻译） / status code, translated via T() at display time
+	statusDetail string // 错误详情（技术信息，附在状态文案之后，不翻译）/ technical error detail appended after the label (untranslated)
 }
 
 // newFrpcManager 创建管理器，初始状态为「已停止」。
@@ -217,27 +213,52 @@ func (m *FrpcManager) Stop() error {
 	return nil
 }
 
-// appendLog 追加日志行（保留最近 logCap 条）。由后台 goroutine 调用，
-// 仅用自有锁保护数据，不调用 WithFrameLock（避免与 GUI 帧锁嵌套死锁），
+// appendLog 把 frpc 输出行规整后追加到统一日志缓冲（保留最近 1000 条）。由后台 goroutine
+// 调用，仅用 logMu 保护缓冲写入、不调用 WithFrameLock（避免与 GUI 帧锁嵌套死锁），
 // 最后 RequestNextFrame 触发即时模式重绘以实时显示。
-// appendLog appends a log line (keeping at most logCap recent). Called from background
-// goroutines; it protects data with its own mutex only and never calls WithFrameLock (which
-// would deadlock with the GUI frame lock), then RequestNextFrame triggers an immediate-mode
-// redraw to display the log live.
+// appendLog normalizes a frpc output line and appends it to the unified log buffer (keeping at
+// most 1000 recent). Called from background goroutines; it guards the buffer with logMu only
+// and never calls WithFrameLock (which would deadlock with the GUI frame lock), then
+// RequestNextFrame triggers an immediate-mode redraw to display the log live.
 func (m *FrpcManager) appendLog(line string) {
-	m.mu.Lock()
-	m.log = append(m.log, line)
-	if len(m.log) > logCap {
-		m.log = m.log[len(m.log)-logCap:]
+	// frpc 输出自带 ANSI 转义与「YYYY-MM-DD HH:MM:SS.mmm」时间戳；统一缓冲只保留时间部分
+	// （HH:MM:SS.mmm），与 GUI 日志的 HH:MM:SS 前缀风格一致，并按到达顺序追加——界面天然
+	// 按时间混合。文件日志仍记录原始行（含完整日期，便于排障）。
+	// frpc output carries ANSI escapes and a "YYYY-MM-DD HH:MM:SS.mmm" stamp; the unified
+	// buffer keeps only the time part (HH:MM:SS.mmm) to match the GUI log's HH:MM:SS prefix,
+	// and appends in arrival order, so the UI shows a natural time mix. The file log still
+	// records the raw line (full date, for troubleshooting).
+	entry := formatFrpcLine(line)
+	logMu.Lock()
+	appState.logLines = append(appState.logLines, entry)
+	if len(appState.logLines) > 1000 {
+		appState.logLines = appState.logLines[len(appState.logLines)-1000:]
 	}
-	m.mu.Unlock()
-	bumpLog() // 通知 LogPanel 日志已变更，按需重建 / signal LogPanel to rebuild on demand
+	logMu.Unlock()
+	bumpLog()
 	// 同时落入 frpc 文件日志（始终记录，不受程序日志级别过滤影响）。
 	// Also persist to the frpc file log (always recorded, independent of the app's level filter).
 	if frpcFileLog != nil {
-		frpcFileLog.Record(line)
+		frpcFileLog.Record(line) // 原始行（含完整日期） / raw line (full date)
 	}
 	shirei.RequestNextFrame()
+}
+
+// ansiEscapeRE 匹配 ANSI 转义序列（如 frpc 输出中的颜色码 \x1b[1;34m…\x1b[0m）。
+// ansiEscapeRE matches ANSI escape sequences (e.g. frpc's color codes).
+var ansiEscapeRE = regexp.MustCompile(`\x1b\[[0-9;]*[A-Za-z]`)
+
+// formatFrpcLine 把 frpc 原始行规整为界面用的统一时间前缀格式：先去掉 ANSI 转义，
+// 再若行首为「YYYY-MM-DD 」日期则去掉，仅留「HH:MM:SS.mmm …」，与 GUI 日志前缀风格一致。
+// formatFrpcLine normalizes a raw frpc line for the unified UI buffer: strip ANSI escapes,
+// then drop a leading "YYYY-MM-DD " date so only "HH:MM:SS.mmm …" remains, matching the
+// GUI log prefix style.
+func formatFrpcLine(line string) string {
+	s := ansiEscapeRE.ReplaceAllString(line, "")
+	if len(s) >= 11 && s[4] == '-' && s[7] == '-' {
+		s = s[11:] // 去掉 "YYYY-MM-DD "
+	}
+	return s
 }
 
 // setStatus 更新运行状态并触发重绘。前后台共用：仅用自有锁改数据，
@@ -251,26 +272,6 @@ func (m *FrpcManager) setStatus(code string, detail string) {
 	m.statusDetail = detail
 	m.mu.Unlock()
 	shirei.RequestNextFrame()
-}
-
-// LogLines 返回当前日志副本，供 GUI 安全读取。
-// LogLines returns a snapshot of the current log for safe reading by the GUI.
-func (m *FrpcManager) LogLines() []string {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	out := make([]string, len(m.log))
-	copy(out, m.log)
-	return out
-}
-
-// ClearLogs 清空内存中的进程日志副本（仅影响界面显示；磁盘文件日志不受影响）。
-// ClearLogs empties the in-memory process-log copy (display only; the on-disk file log is
-// untouched).
-func (m *FrpcManager) ClearLogs() {
-	m.mu.Lock()
-	m.log = nil
-	m.mu.Unlock()
-	bumpLog()
 }
 
 // Status 返回当前状态文案：按当前语言翻译状态代码，若有错误详情则附在后面（技术信息不翻译）。

@@ -47,7 +47,6 @@ server_title = "서버 설정"
 server_addr = "서버 주소"
 server_port = "서버 포트"
 token = "토큰"
-save_config = "저장"
 
 proxy_list_title = "프록시 목록"
 add = "추가"
@@ -70,7 +69,6 @@ status_loaded_title = "로드됨: "
 status_default_cfg = "기본 설정"
 status_import_failed = "가져오기 실패: %s"
 status_export_failed = "내보내기 실패: %s"
-status_save_failed = "저장 실패: %s"
 
 status_stopped = "중지됨"
 status_running = "실행 중"
@@ -88,10 +86,8 @@ log_start_failed = "시작 실패: %s"
 log_op_failed = "작업 실패: %s"
 log_imported = "설정 가져옴: %s"
 log_exported = "설정 내보냄: %s"
-log_saved = "설정 저장됨: %s"
 log_cfg_err = "설정 로드 오류: %s"
 log_copy = "복사"
-log_copied = "로그를 클립보드에 복사했습니다"
 
 log_prefs_corrupt = "설정 파일이 손상되었습니다. 기본값 사용: %s"
 
@@ -237,3 +233,4 @@ confirm_msg_clear_all = "This will blank the token/password and other secrets in
 
 # file picker traversal error (phase 4 fix)
 io_error_traversal = "Invalid path: filename cannot contain directory traversal"
+status_save_failed = "저장 실패: %s"

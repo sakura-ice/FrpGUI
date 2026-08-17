@@ -8,7 +8,6 @@ package main
 
 import (
 	"strings"
-	"sync/atomic"
 
 	. "go.hasen.dev/shirei"
 	. "go.hasen.dev/shirei/widgets"
@@ -25,6 +24,11 @@ func RootView() {
 		runSelfCheck()
 		appState.selfCheck = true
 	}
+	// 配置自动保存（防抖）：服务端/代理的编辑直接写入 appState.cfg，这里检测变化后原子
+	// 落盘，取代原先「保存」按钮。静默执行，不刷屏。
+	// Auto-save (debounced): server/proxy edits write straight into appState.cfg; this detects
+	// changes and persists atomically, replacing the old "Save" button. Silent (no log spam).
+	autoSaveConfig()
 	// 处理待弹出的文件选择器（自绘 IMGUI 弹窗，无 cgo 依赖）。
 	// Handle any pending file picker (a self-drawn IMGUI popup, no cgo dependency).
 	if pendingIO != "" {
@@ -202,10 +206,6 @@ func ServerPanel() {
 	Container(Attrs(FixWidth(formWidth), Grow(1), Gap(8), fillBg(Th.PanelBg), Pad(10), Corners(8)), func() {
 		Container(Attrs(Row, CrossMid, Gap(8), Expand), func() {
 			Label(T("srv_title"), FontWeight(WeightBold))
-			Filler(1)
-			if btn(T("save_config")) {
-				saveNow()
-			}
 		})
 		Container(Attrs(Viewport, Grow(1), Gap(6)), func() {
 			ScrollOnInput()
@@ -630,14 +630,9 @@ func boolText(b bool) string {
 // LogPanel 运行日志区：只读逐行显示，可滚动、可选中复制。
 // LogPanel: runtime log area — read-only per-line display, scrollable, selectable + copy.
 func LogPanel() {
-	if atomic.LoadUint64(&logGen) != appState.logGen {
-		appState.logGen = atomic.LoadUint64(&logGen)
-		lines := make([]string, 0, len(appState.appLog)+len(frpc.LogLines()))
-		lines = append(lines, appState.appLog...)
-		lines = append(lines, frpc.LogLines()...)
-		appState.logLines = lines
-	}
-	lines := appState.logLines
+	// 统一日志缓冲按到达顺序追加，直接快照后渲染即可（无需按来源拼接或按时间重算）。
+	// The unified buffer is already time-ordered by arrival; snapshot and render directly.
+	lines := logLinesSnapshot()
 
 	hovering := false
 	Container(Attrs(Grow(1), Expand, Clip, Pad(10), Gap(6), fillBg(Th.PanelBg), Corners(8)), func() {
@@ -700,6 +695,18 @@ func LogPanel() {
 	})
 }
 
+// logLinesSnapshot 在锁保护下复制统一日志缓冲，供界面渲染与选中复制安全读取
+// （后台 goroutine 可能正在追加）。
+// logLinesSnapshot copies the unified log buffer under the lock for safe rendering/copy
+// (a background goroutine may be appending concurrently).
+func logLinesSnapshot() []string {
+	logMu.Lock()
+	defer logMu.Unlock()
+	out := make([]string, len(appState.logLines))
+	copy(out, appState.logLines)
+	return out
+}
+
 // inLogSel 判断第 i 行是否在当前选区内。
 // inLogSel reports whether line i falls within the current selection.
 func inLogSel(i int) bool {
@@ -716,33 +723,35 @@ func inLogSel(i int) bool {
 // copyLogSelection 把选中行（无选中则全部）拼接后写入系统剪贴板。
 // copyLogSelection copies the selected lines (or all lines if none selected) to the clipboard.
 func copyLogSelection() {
-	if len(appState.logLines) == 0 {
+	lines := logLinesSnapshot()
+	if len(lines) == 0 {
 		return
 	}
 	a, b := appState.logSelA, appState.logSelB
 	if a < 0 {
-		a, b = 0, len(appState.logLines)-1
+		a, b = 0, len(lines)-1
 	}
 	if a > b {
 		a, b = b, a
 	}
 	var sb strings.Builder
 	for i := a; i <= b; i++ {
-		sb.WriteString(appState.logLines[i])
+		sb.WriteString(lines[i])
 		sb.WriteByte('\n')
 	}
 	RequestTextCopy(sb.String())
-	pushAppLog(T("log_copied"))
+	// 不再写一条「已复制日志」到日志区：复制是只读动作，刷一条日志纯属多余。
+	// No longer logs a "copied" line: copying is read-only, so emitting a log entry is noise.
 }
 
-// clearLog 清空运行日志显示（程序日志 + frpc 进程日志），并重置选区。
-// 只清内存里的显示副本；磁盘上的 frpc 文件日志不受影响（始终保留供排障）。
-// clearLog clears the on-screen run log (app log + frpc process log) and resets the selection.
-// Only the in-memory display copy is cleared; the on-disk frpc file log is untouched (kept for
-// troubleshooting).
+// clearLog 清空界面上的统一日志显示（GUI + frpc 混合缓冲）；磁盘文件日志不受影响，
+// 始终保留供排障。加锁保护，与后台 goroutine 的追加互斥。
+// clearLog clears the on-screen unified log (both GUI and frpc mixed); the on-disk file logs
+// are untouched and kept for troubleshooting. Locked against concurrent appends.
 func clearLog() {
-	appState.appLog = nil
-	frpc.ClearLogs()
+	logMu.Lock()
+	appState.logLines = nil
+	logMu.Unlock()
 	appState.logSelA = -1
 	appState.logSelB = -1
 	bumpLog()

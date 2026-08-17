@@ -47,7 +47,6 @@ server_title = "Konfigurasi server"
 server_addr = "Alamat server"
 server_port = "Port server"
 token = "Token"
-save_config = "Simpan"
 
 proxy_list_title = "Daftar proxy"
 add = "Tambah"
@@ -70,7 +69,6 @@ status_loaded_title = "Dimuat: "
 status_default_cfg = "Konfigurasi default"
 status_import_failed = "Gagal mengimpor: %s"
 status_export_failed = "Gagal mengekspor: %s"
-status_save_failed = "Gagal menyimpan: %s"
 
 status_stopped = "Dihentikan"
 status_running = "Berjalan"
@@ -88,10 +86,8 @@ log_start_failed = "Gagal memulai: %s"
 log_op_failed = "Operasi gagal: %s"
 log_imported = "Konfigurasi diimpor: %s"
 log_exported = "Konfigurasi diekspor: %s"
-log_saved = "Konfigurasi disimpan: %s"
 log_cfg_err = "Kesalahan memuat konfigurasi: %s"
 log_copy = "Salin"
-log_copied = "Log disalin ke clipboard"
 
 log_prefs_corrupt = "Berkas pengaturan rusak, menggunakan bawaan: %s"
 
@@ -237,3 +233,4 @@ confirm_msg_clear_all = "This will blank the token/password and other secrets in
 
 # file picker traversal error (phase 4 fix)
 io_error_traversal = "Invalid path: filename cannot contain directory traversal"
+status_save_failed = "Gagal menyimpan: %s"

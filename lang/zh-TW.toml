@@ -59,7 +59,6 @@ server_title = "伺服器配置"
 server_addr = "伺服器位址"
 server_port = "伺服器連接埠"
 token = "Token"
-save_config = "儲存"
 
 # 代理清單 / 詳情
 proxy_list_title = "代理清單"
@@ -86,7 +85,6 @@ status_loaded_title = "已載入："       # 第二行標題（黑色）；後�
 status_default_cfg = "預設配置"         # 未找到設定檔時的佔位名（顯示為「已載入：預設配置」）
 status_import_failed = "匯入失敗：%s"   # 同時寫入日誌
 status_export_failed = "匯出失敗：%s"   # 同時寫入日誌
-status_save_failed = "儲存失敗：%s"     # 同時寫入日誌
 
 # frpc 執行狀態碼（依目前語言翻譯；詳情為技術錯誤資訊，不翻譯）
 status_stopped = "已停止"
@@ -106,10 +104,8 @@ log_start_failed = "啟動失敗：%s"
 log_op_failed = "操作失敗：%s"
 log_imported = "已匯入配置：%s"
 log_exported = "已匯出配置：%s"
-log_saved = "已儲存配置：%s"
 log_cfg_err = "配置載入錯誤：%s"
 log_copy = "複製"
-log_copied = "已複製日誌到剪貼簿"
 
 log_prefs_corrupt = "設定檔損毀，已使用預設值：%s"
 
@@ -255,3 +251,4 @@ confirm_msg_clear_all = "此操作將清空全部預設中的 token/密碼等敏
 
 # file picker traversal error (phase 4 fix)
 io_error_traversal = "路徑非法：檔名不能包含目錄跳轉"
+status_save_failed = "儲存失敗：%s"     # 同時寫入日誌

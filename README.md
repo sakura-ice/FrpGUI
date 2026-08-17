@@ -77,7 +77,7 @@ go build -ldflags="-s -w" -o FrpGUI ./cmd/frpguiapp
 程序的服务器配置与代理规则都对应标准 `frpc.toml` 格式。你可以：
 
 - 在界面里直接填写「服务端地址 / 端口 / Token」并「新增代理」；
-- 用「保存配置」写回 `frpc.toml`；
+- 所有修改会**自动保存**到 `frpc.toml`（无需点击保存按钮）；
 - 或用「导入配置 / 导出配置」在文件间搬运。
 
 首次启动若找不到 `frpc.toml`，会载入默认空配置（界面顶部显示「已加载：默认配置」）。可参考仓库内的 `frpc.example.toml` 模板。

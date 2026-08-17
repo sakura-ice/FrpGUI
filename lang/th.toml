@@ -47,7 +47,6 @@ server_title = "การตั้งค่าเซิร์ฟเวอร์"
 server_addr = "ที่อยู่เซิร์ฟเวอร์"
 server_port = "พอร์ตเซิร์ฟเวอร์"
 token = "โทเค็น"
-save_config = "บันทึก"
 
 proxy_list_title = "รายการพรอกซี"
 add = "เพิ่ม"
@@ -70,7 +69,6 @@ status_loaded_title = "โหลดแล้ว: "
 status_default_cfg = "การตั้งค่าเริ่มต้น"
 status_import_failed = "นำเข้าล้มเหลว: %s"
 status_export_failed = "ส่งออกล้มเหลว: %s"
-status_save_failed = "บันทึกล้มเหลว: %s"
 
 status_stopped = "หยุดแล้ว"
 status_running = "กำลังทำงาน"
@@ -88,10 +86,8 @@ log_start_failed = "เริ่มล้มเหลว: %s"
 log_op_failed = "การดำเนินการล้มเหลว: %s"
 log_imported = "นำเข้าการตั้งค่าแล้ว: %s"
 log_exported = "ส่งออกการตั้งค่าแล้ว: %s"
-log_saved = "บันทึกการตั้งค่าแล้ว: %s"
 log_cfg_err = "ข้อผิดพลาดในการโหลดการตั้งค่า: %s"
 log_copy = "คัดลอก"
-log_copied = "คัดลอกบันทึกไปยังคลิปบอร์ดแล้ว"
 
 log_prefs_corrupt = "ไฟล์การตั้งค่าเสียหาย กำลังใช้ค่าเริ่มต้น: %s"
 
@@ -237,3 +233,4 @@ confirm_msg_clear_all = "This will blank the token/password and other secrets in
 
 # file picker traversal error (phase 4 fix)
 io_error_traversal = "Invalid path: filename cannot contain directory traversal"
+status_save_failed = "บันทึกล้มเหลว: %s"

@@ -137,6 +137,7 @@ func main() {
 	// Refill every string buffer (server port, pool/heartbeat/admin ports…) so inputs show
 	// the on-disk values.
 	loadConfigBuffers()
+	markCfgClean() // 以刚加载的配置为自动保存基线，避免立刻回写相同内容
 	appState.cfgName = activeProfile
 	if err != nil {
 		pushAppLogWarn(Tf("log_cfg_err", err.Error()))

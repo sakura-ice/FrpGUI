@@ -47,7 +47,6 @@ server_title = "サーバー設定"
 server_addr = "サーバーアドレス"
 server_port = "サーバーポート"
 token = "トークン"
-save_config = "保存"
 
 proxy_list_title = "プロキシ一覧"
 add = "追加"
@@ -70,7 +69,6 @@ status_loaded_title = "読み込み済み: "
 status_default_cfg = "デフォルト設定"
 status_import_failed = "インポート失敗: %s"
 status_export_failed = "エクスポート失敗: %s"
-status_save_failed = "保存失敗: %s"
 
 status_stopped = "停止中"
 status_running = "実行中"
@@ -88,10 +86,8 @@ log_start_failed = "開始失敗: %s"
 log_op_failed = "操作失敗: %s"
 log_imported = "設定をインポートしました: %s"
 log_exported = "設定をエクスポートしました: %s"
-log_saved = "設定を保存しました: %s"
 log_cfg_err = "設定読み込みエラー: %s"
 log_copy = "コピー"
-log_copied = "ログをクリップボードにコピーしました"
 
 log_prefs_corrupt = "設定ファイルが破損しています。デフォルトを使用: %s"
 
@@ -237,3 +233,4 @@ confirm_msg_clear_all = "This will blank the token/password and other secrets in
 
 # file picker traversal error (phase 4 fix)
 io_error_traversal = "Invalid path: filename cannot contain directory traversal"
+status_save_failed = "保存失敗: %s"

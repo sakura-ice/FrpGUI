@@ -7,8 +7,10 @@ package main
 
 import (
 	"errors"
+	"hash/fnv"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // errCancelled 表示文件选择被用户取消（替代原 sqweek/dialog.ErrCancelled）。
@@ -56,6 +58,7 @@ func handleIO(r ioResult) {
 		putConfig(cfg)
 		appState.serverPortBuf = portDisplay(cfg.ServerPort)
 		loadConfigBuffers()
+		markCfgClean() // 导入后以新配置为自动保存基线，避免立刻回写相同内容
 		appState.selected = -1
 		appState.edit.idx = -1
 		appState.loaded = true
@@ -81,10 +84,20 @@ func handleIO(r ioResult) {
 	}
 }
 
-// startFrpc 保存最新配置后再启动 frpc 子进程。
-// startFrpc saves the latest config before launching the frpc subprocess.
+// startFrpc 启动前强制把当前配置落盘，再启动 frpc 子进程。
+// 自动保存是防抖的（约 400ms 节流）：若用户刚编辑就立刻点启动，防抖可能还没触发；显式
+// 保存确保 frpc 读到最新配置。保存成功即更新自动保存基线，避免紧接着的防抖比对把它当成
+// 「改动」再次落盘。
+// startFrpc force-persists the current config before launching frpc. Auto-save is debounced
+// (~400ms): an immediate Start right after an edit might beat the debounce, so an explicit
+// save guarantees frpc reads the latest. A successful save also updates the auto-save baseline
+// so the next debounced check won't re-write it as a "change".
 func startFrpc() {
-	saveNow()
+	if err := SaveConfig(configPath, appState.cfg); err != nil {
+		pushAppLogErr(Tf("status_save_failed", err.Error()))
+		return
+	}
+	markCfgClean()
 	pushAppLog(T("log_starting"))
 	if err := frpc.Start(configPath); err != nil {
 		pushAppLogErr(Tf("log_start_failed", err.Error()))
@@ -115,13 +128,65 @@ func removeSelected() {
 	appState.edit.idx = -1
 }
 
-// saveNow 保存配置到 frpc.toml 并更新状态栏。
-// saveNow saves the config to frpc.toml and updates the status hint.
-func saveNow() {
-	if err := SaveConfig(configPath, appState.cfg); err != nil {
-		pushAppLogErr(Tf("status_save_failed", err.Error()))
+// --- 配置自动保存（防抖） / Config auto-save (debounced) ---
+// 服务端页与代理页的编辑直接 mutate appState.cfg（field/checkBox/optionRow 绑定的都是它的
+// 字段指针），因此无需逐控件接线脏标记：每帧用哈希比对当前配置与「最近落盘基线」，不同则
+// 原子落盘。落盘用 SaveConfig 的同一 MarshalTOML 路径，保证与磁盘完全一致。静默执行，不刷屏。
+// Server/proxy edits mutate appState.cfg in place (field/checkBox/optionRow bind to its field
+// pointers), so no per-widget dirty wiring is needed: each frame we hash the current config
+// and compare it with the "last-persisted baseline"; on a diff we write atomically via the
+// same MarshalTOML path SaveConfig uses, guaranteeing on-disk consistency. Silent, no log spam.
+
+// cfgSavedHash 是最近一次成功落盘的配置哈希；与当前 appState.cfg 比较即可判断是否有未保存改动。
+// cfgSavedHash is the hash of the last successfully persisted config; comparing it with the
+// current appState.cfg reveals unsaved changes.
+var cfgSavedHash uint64
+
+// cfgAutoCheckAt 上次自动保存检查的时间戳（unix 纳秒），用于节流（约 400ms 比对一次）。
+// cfgAutoCheckAt is the timestamp (unix nano) of the last auto-save check, throttling checks
+// to roughly every 400ms.
+var cfgAutoCheckAt int64
+
+// configHash 基于 MarshalTOML 计算配置哈希（复用 SaveConfig 的序列化路径，保证与落盘一致）。
+// configHash hashes the config via MarshalTOML (reusing SaveConfig's serialization so it
+// matches what hits disk).
+func configHash(c Config) uint64 {
+	b, err := c.MarshalTOML()
+	if err != nil {
+		return 0
+	}
+	h := fnv.New64a()
+	h.Write(b)
+	return h.Sum64()
+}
+
+// markCfgClean 以当前配置为基线，避免刚加载/切换预设/导入后立刻把相同内容回写磁盘。
+// markCfgClean baselines the current config so a fresh load/switch/import doesn't immediately
+// rewrite identical content to disk.
+func markCfgClean() {
+	cfgSavedHash = configHash(appState.cfg)
+}
+
+// autoSaveConfig 每帧由 RootView 调用：节流到约 400ms 比对一次 appState.cfg，若与基线不同
+// 则原子落盘并更新基线。配置仅在 GUI 主线程原地修改，故此处读取无竞争。
+// autoSaveConfig is called every frame from RootView: throttled to ~400ms, it hashes
+// appState.cfg and, if it differs from the baseline, writes atomically and updates the
+// baseline. Config is only mutated in-place on the GUI main thread, so reading it here is race-free.
+func autoSaveConfig() {
+	now := time.Now().UnixNano()
+	if now-cfgAutoCheckAt < int64(400*time.Millisecond) {
 		return
 	}
-	pushAppLog(T("log_saved"))
-	appState.loaded = true
+	cfgAutoCheckAt = now
+	h := configHash(appState.cfg)
+	if h == cfgSavedHash {
+		return
+	}
+	if err := SaveConfig(configPath, appState.cfg); err != nil {
+		// 自动保存失败静默处理：不刷屏；启动 frpc（会重读配置）或用户手动导出时会暴露问题。
+		// Silent on failure: no log spam; a failed save surfaces when frpc starts (re-reads
+		// config) or the user exports manually.
+		return
+	}
+	cfgSavedHash = h
 }
