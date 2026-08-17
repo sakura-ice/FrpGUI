@@ -41,6 +41,12 @@ func confirmPopup() {
 	if !confirmOpen {
 		return
 	}
+	// 弹窗打开期间持续驱动帧循环，确保遮罩与按钮即时绘制、可交互（即便由托盘等
+	// 渲染循环外的路径触发，也不会卡在「只靠鼠标移动才重绘」的状态）。
+	// Keep requesting frames while the dialog is open so the backdrop and buttons are drawn
+	// and interactive immediately (even when opened from outside the render loop, e.g. the tray),
+	// instead of only repainting once the mouse happens to move over the window.
+	RequestNextFrame()
 	Popup(func() {
 		winW := GetHost().WindowSize[0]
 		winH := GetHost().WindowSize[1]
@@ -62,16 +68,19 @@ func confirmPopup() {
 			Label(T("confirm_title"), FontWeight(WeightBold), FontSize(16))
 			Label(confirmMsg, TextColorVec(Th.TextSecondary))
 			Filler(1)
-			Container(Attrs(Row, Expand), func() {
+			// 按钮区：确认在左、取消在右，二者之间留 8px 间距（Row 的 Gap），整组右对齐。
+			// Button row: OK on the left, Cancel on the right, with an 8px gap between them
+			// (Row Gap); the group is right-aligned.
+			Container(Attrs(Row, Expand, Gap(8)), func() {
 				Filler(1)
-				if btn(T("confirm_cancel")) {
-					confirmOpen = false
-				}
 				if btn(T("confirm_ok")) {
 					confirmOpen = false
 					if confirmOK != nil {
 						confirmOK()
 					}
+				}
+				if btn(T("confirm_cancel")) {
+					confirmOpen = false
 				}
 			})
 		})

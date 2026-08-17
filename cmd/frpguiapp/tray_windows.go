@@ -240,11 +240,22 @@ func showTrayMenu() {
 		// 运行中退出会停止 frpc 并断开连接：先弹确认框，确认后才真正退出，避免误触。
 		// Exiting while running stops frpc and drops the connection: confirm first, then exit.
 		if frpc.IsRunning() {
-			openConfirm(T("confirm_disconnect"), performExit)
+			trayConfirmExit()
 		} else {
 			performExit()
 		}
 	}
+}
+
+// trayConfirmExit 在托盘菜单选择「退出」时：先恢复（显示）主窗口，再弹确认框并请求一帧，
+// 确保弹窗立即可见、无需用户把鼠标移到窗口上来触发重绘（此时窗口多处于最小化/隐藏态）。
+// trayConfirmExit (chosen "Exit" from the tray menu): restore (show) the main window first,
+// then open the confirm dialog and request a frame, so the popup is visible immediately rather
+// than only after the user moves the mouse over the window (which is usually minimized/hidden).
+func trayConfirmExit() {
+	restoreMainWindow()
+	openConfirm(T("confirm_disconnect"), performExit)
+	requestFrame()
 }
 
 // restoreMainWindow 恢复（显示并前置）主窗口。ShowWindow/SetForegroundWindow 可跨线程调用；
