@@ -500,7 +500,7 @@ func ToolsPanel() {
 								st := ProcessButtonEvents(false)
 								Label(n, TextColorVec(Th.ButtonText))
 								if st.Clicked && !cur {
-									SwitchProfile(n)
+									requestSwitchProfile(n)
 								}
 							})
 						}

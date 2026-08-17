@@ -229,6 +229,7 @@ log_frpc_integrity_warn = "frpc integrity mismatch at %s - binary may have been 
 confirm_title = "Confirm"
 confirm_ok = "OK"
 confirm_cancel = "Cancel"
+confirm_disconnect = "frpc가 실행 중입니다. 이 작업은 frpc를 중지하고 현재 연결을 끊습니다. 계속하시겠습니까?"
 confirm_msg_clear_active = "This will blank the token/password and other secrets in the current profile. This cannot be undone. Continue?"
 confirm_msg_clear_all = "This will blank the token/password and other secrets in ALL profiles. This cannot be undone. Continue?"
 

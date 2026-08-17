@@ -179,3 +179,51 @@ func TestProfileLifecycle(t *testing.T) {
 		t.Fatal("path traversal escaped profileDir!")
 	}
 }
+
+// TestRequestSwitchProfileConfirm 验证「运行中切换预设」会先弹确认框、确认后才切换；
+// 非运行中则直接切换、不弹确认。
+// TestRequestSwitchProfileConfirm verifies that switching while frpc is running pops a confirmation
+// first and only switches after confirm, while a non-running switch happens immediately.
+func TestRequestSwitchProfileConfirm(t *testing.T) {
+	resetProfileTestState(t)
+	NewProfile("home")
+	NewProfile("work")
+	SwitchProfile("home")
+	if activeProfile != "home" {
+		t.Fatalf("setup: active=%q want home", activeProfile)
+	}
+
+	// 模拟 frpc 运行中
+	frpc.running = true
+	defer func() { frpc.running = false }()
+	confirmOpen = false
+
+	// 运行中切换：应弹确认、且不立即切换
+	requestSwitchProfile("work")
+	if !confirmOpen {
+		t.Fatal("expected confirm dialog when switching while running")
+	}
+	if activeProfile != "home" {
+		t.Fatalf("must not switch before confirm: active=%q", activeProfile)
+	}
+	// 点击「确定」执行回调（弹窗按钮的实操顺序：先关弹窗再调回调），应真正切换
+	if confirmOK == nil {
+		t.Fatal("confirmOK callback must be set")
+	}
+	confirmOpen = false // 模拟弹窗「确定」按钮先关闭弹窗
+	confirmOK()
+	if activeProfile != "work" {
+		t.Fatalf("after confirm should switch to work: active=%q", activeProfile)
+	}
+
+	// 非运行中：直接切换、不弹确认
+	confirmOpen = false
+	frpc.running = false
+	requestSwitchProfile("home")
+	if confirmOpen {
+		t.Fatal("must not confirm when not running")
+	}
+	if activeProfile != "home" {
+		t.Fatalf("should switch directly: active=%q", activeProfile)
+	}
+}

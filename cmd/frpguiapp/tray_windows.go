@@ -237,7 +237,13 @@ func showTrayMenu() {
 	case trayMenuToggle:
 		toggleFrpc()
 	case trayMenuExit:
-		performExit()
+		// 运行中退出会停止 frpc 并断开连接：先弹确认框，确认后才真正退出，避免误触。
+		// Exiting while running stops frpc and drops the connection: confirm first, then exit.
+		if frpc.IsRunning() {
+			openConfirm(T("confirm_disconnect"), performExit)
+		} else {
+			performExit()
+		}
 	}
 }
 

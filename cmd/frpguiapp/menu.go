@@ -33,7 +33,7 @@ func MenuBar() {
 					label += T("font_current")
 				}
 				menuItemRow(label, func() {
-					SwitchProfile(n)
+					requestSwitchProfile(n)
 					_mbState.open = false
 				})
 			}

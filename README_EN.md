@@ -145,6 +145,7 @@ Tray interactions:
 - Single / double-click the tray icon → restore the main window
 - Right-click the tray icon → menu: Main window / Start / Stop / Exit
 - "Exit" cleanly stops frpc, removes the tray icon, and closes the app
+- **Mis-click guard**: while frpc is running, disconnect-causing actions — switching profiles from the menu, or choosing "Exit" from the tray menu — pop a confirmation warning that the connection will drop and ask whether to continue; when frpc is not running they execute immediately.
 
 > macOS / Linux have no tray yet; the close button keeps the system default (closes the window).
 

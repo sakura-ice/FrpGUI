@@ -247,6 +247,7 @@ log_frpc_integrity_warn = "frpc 完整性不一致：%s，二進位可能已被�
 confirm_title = "確認"
 confirm_ok = "確定"
 confirm_cancel = "取消"
+confirm_disconnect = "frpc 正在運行，此操作將停止 frpc 並中斷目前連線。是否繼續？"
 confirm_msg_clear_active = "此操作將清空目前預設中的 token/密碼等敏感欄位，且不可撤銷。確定繼續？"
 confirm_msg_clear_all = "此操作將清空全部預設中的 token/密碼等敏感欄位，且不可撤銷。確定繼續？"
 

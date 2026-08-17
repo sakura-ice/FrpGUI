@@ -206,6 +206,21 @@ func SwitchProfile(name string) {
 	pushAppLog(Tf("log_profile_switched", name))
 }
 
+// requestSwitchProfile 切换预设的安全入口：若 frpc 正在运行，先弹出确认框警告「将断开连接」，
+// 用户确认后才真正切换；否则直接切换。菜单与工具页的切换都走这里，避免运行中误触导致连接
+// 悄无声息地断开。
+// requestSwitchProfile is the safe entry for switching profiles: if frpc is running, it pops a
+// confirmation warning that the connection will drop, and only switches after the user confirms;
+// otherwise it switches immediately. The menu and the Tools-tab switcher both route through here
+// so a running session is never silently disconnected by a mis-click.
+func requestSwitchProfile(name string) {
+	if frpc.IsRunning() {
+		openConfirm(T("confirm_disconnect"), func() { SwitchProfile(name) })
+		return
+	}
+	SwitchProfile(name)
+}
+
 // NewProfile 新建预设（默认配置）并切换过去；已存在同名则返回而不覆盖。
 // NewProfile creates a profile (default config) and switches to it; does nothing if the
 // name already exists (no overwrite).
