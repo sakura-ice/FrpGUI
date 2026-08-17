@@ -321,7 +321,16 @@ func ProxyEditorPanel() {
 		p = &appState.cfg.Proxies[sel]
 	}
 	Container(Attrs(FixWidth(formWidth), Grow(1), Expand, Gap(8), fillBg(Th.PanelBg), Pad(10), Corners(8)), func() {
-		Container(Attrs(Row, CrossMid, Gap(8), Expand), func() {
+		// 标题行与下方 field() 输入框右对齐：field() 的输入框宽度按
+		// `formWidth - 20 - 110 - 8 - 8` 计算，行内无 Filler，故输入框右缘相对内容右缘
+		// 天然留有 8px 余量；此处给标题行补 8px 右内边距，让右上角删除按钮与输入框右缘对齐，
+		// 否则按钮会贴着面板右边、而输入框却留有间隔，视觉不一致。
+		// Align the title row's right edge with the field() inputs below: a field() input's
+		// width is formWidth - 20 - 110 - 8 - 8 and its Row has no Filler, so the input's
+		// right edge naturally sits 8px inside the content's right edge. Add 8px right
+		// padding here so the top-right Delete button lines up with the inputs instead of
+		// hugging the panel edge while the inputs keep a gap.
+		Container(Attrs(Row, CrossMid, Gap(8), Expand, Pad4(0, 8, 0, 0)), func() {
 			Label(T("proxy_editor_title"), FontWeight(WeightBold))
 			Filler(1)
 			if p != nil {
