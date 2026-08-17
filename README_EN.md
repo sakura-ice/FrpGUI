@@ -102,6 +102,15 @@ The build output is a single binary `FrpGUI` (or `FrpGUI.exe`).
 
 ---
 
+## Development & Governance
+
+- [Contributing Guide CONTRIBUTING_EN.md](CONTRIBUTING_EN.md): environment, local build, quality gates, code style, language/theme extension, PR flow.
+- [Architecture & Design Contracts ARCHITECTURE_EN.md](docs/ARCHITECTURE_EN.md): module layout, `cfg` concurrency-safety contract, serialization contract, i18n/theme mechanism.
+- [Security Policy SECURITY_EN.md](SECURITY_EN.md): supported versions, vulnerability disclosure channel, supply chain & signing, user data handling.
+- [Release Process RELEASE_EN.md](docs/RELEASE_EN.md): semantic versioning, tagging, cross-platform builds, signing & checksums.
+
+Reproduce the CI gates locally with one command: `make ci` (gofmt check + `go vet` + `go test -race` + cross-platform build).
+
 ## Usage
 
 ### Configure frpc
@@ -253,13 +262,13 @@ FrpGUI/
 ├── theme/                         # 6 color themes (blue/coffee/green/mint/orange/pink); minimal/dark built in
 ├── profiles/                      # Multi-config presets (runtime user data w/ plaintext tokens; gitignored)
 ├── tools/                         # Build & supply-chain: build.go (cross-build), sbom.go (SBOM)
-├── docs/                          # Architecture / pitfalls / release / security docs
+├── docs/                          # Architecture / pitfalls / release / security docs (each with an _EN English counterpart)
 ├── frp_*/                         # Official frpc unpack dir (drop frpc binary here at runtime; gitignored)
 ├── logs/                          # Runtime logs (month-partitioned; gitignored)
 ├── frpc.example.toml              # Example config template (committed)
 ├── go.mod / go.sum
 ├── Makefile                       # ci / build / sbom / supply-chain targets
-├── README.md / README_EN.md / CONTRIBUTING.md / SECURITY.md
+├── README.md / README_EN.md / CONTRIBUTING.md / CONTRIBUTING_EN.md / SECURITY.md / SECURITY_EN.md
 └── .gitignore
 ```
 

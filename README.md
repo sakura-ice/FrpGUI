@@ -89,6 +89,8 @@ go build -ldflags="-s -w" -o FrpGUI ./cmd/frpguiapp
 - [安全政策 SECURITY.md](SECURITY.md)：受支持版本、漏洞披露渠道、供应链与签名、用户数据处理。
 - [发布流程 RELEASE.md](docs/RELEASE.md)：语义化版本、打标签、跨平台构建、签名与校验和。
 
+> 以上文档均提供英文版（文件名加 `_EN` 后缀，例如 `docs/ARCHITECTURE_EN.md`、`CONTRIBUTING_EN.md`、`SECURITY_EN.md`、`docs/RELEASE_EN.md`）。
+
 本地一键复现 CI 门禁：`make ci`（gofmt 检查 + `go vet` + `go test -race` + 跨平台构建）。
 
 ---
@@ -227,13 +229,13 @@ FrpGUI/
 ├── theme/                         # 6 份彩色主题（blue/coffee/green/mint/orange/pink）；minimal/dark 为内置
 ├── profiles/                      # 多配置预设（运行期用户数据，含明文 Token，已被 .gitignore 排除，不入库）
 ├── tools/                         # 构建与供应链工具：build.go（跨平台构建）、sbom.go（SBOM 生成）
-├── docs/                          # 架构/踩坑/发布/安全 文档（ARCHITECTURE/DEVELOPMENT_PITFALLS/RELEASE + 中文踩坑）
+├── docs/                          # 架构/踩坑/发布/安全 文档（ARCHITECTURE/DEVELOPMENT_PITFALLS/RELEASE + 中文踩坑；除中文踩坑外各有 _EN 英文版）
 ├── frp_*/                         # 官方 frpc 解压目录（运行期放置 frpc 二进制；gitignored，不入库）
 ├── logs/                          # 运行期日志（按月分目录；gitignored）
 ├── frpc.example.toml              # 配置示例模板（可入库）
 ├── go.mod / go.sum
 ├── Makefile                       # ci / build / sbom / supply-chain 等目标
-├── README.md / README_EN.md / CONTRIBUTING.md / SECURITY.md
+├── README.md / README_EN.md / CONTRIBUTING.md / CONTRIBUTING_EN.md / SECURITY.md / SECURITY_EN.md
 └── .gitignore
 ```
 
