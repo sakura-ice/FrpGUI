@@ -19,11 +19,12 @@
 
 - **Cross-platform native apps**: runs natively on Windows / macOS / Linux with a natural look.
 - **Single binary, zero dependencies**: no GTK / Qt runtime; small footprint (roughly ~10MB).
-- **Config management**: graphically create, edit, save, and load `frpc.toml` (server address, port,
-  token, and proxy rules with add/edit/delete).
+- **Config management**: graphically create, edit, and load `frpc.toml` (server address, port,
+  token, and proxy rules with add/edit/delete). Changes **auto-save** — there is no Save button.
 - **Process control**: Start / Stop buttons manage the lifecycle of the background frpc child process.
 - **Status & logs**: clearly shows states like "Stopped / Running / Start failed / Connection failed",
-  and streams frpc logs in a live, auto-scrolling view (with one-click copy).
+  and streams frpc logs in a live, auto-scrolling view (with one-click copy; a transient "copied"
+  hint appears beside the Copy button).
 - **Import / Export config**: import or export `frpc.toml` via a file dialog.
 - **System tray (Windows)**: the close button minimizes to the tray; single/double-click the tray icon
   restores the window; the right-click menu has "Main window / Start / Stop / Exit".
@@ -75,7 +76,7 @@ The build output is a single binary `FrpGUI` (or `FrpGUI.exe`).
 The server settings and proxy rules all map to the standard `frpc.toml` format. You can:
 
 - Fill in "Server address / port / Token" directly in the UI and "Add proxy";
-- "Save config" to write back `frpc.toml`;
+- Every edit **auto-saves** back to `frpc.toml` (there is no Save button — changes persist on the fly);
 - Or use "Import config / Export config" to move configs between files.
 
 On first launch, if `frpc.toml` is not found, a default empty config is loaded (the top of the UI shows
@@ -128,6 +129,12 @@ program:
   - macOS / Linux: follows the XDG convention — `~/Library/Caches/FrpGUI/logs` (macOS) or
     `$XDG_CACHE_HOME/FrpGUI/logs` (Linux).
 - The live in-GUI log panel still works and is independent of the file logs.
+- **On-screen log panel**: a single unified buffer mixes the app's own lines and the frpc subprocess
+  output **in arrival order** — no per-frame recompute and no cross-day sort issue. App lines carry an
+  `HH:MM:SS` prefix; frpc lines keep `HH:MM:SS.mmm` (ANSI stripped, date dropped). Only the **last 1000
+  lines** stay on screen; the fully dated history lives in the files above. Copying selected (or all)
+  lines writes them to the clipboard and shows a brief `HH:MM:SS`-prefixed "copied" hint next to the
+  Copy button that auto-dismisses after 3 seconds (repeated copies refresh its timestamp).
 
 ---
 
@@ -167,10 +174,10 @@ The remaining roles are derived automatically from hue/sat (light themes via `bu
 FrpGUI/
 ├── cmd/frpguiapp/                 # All sources (package main, split into same-package files by concern)
 │   ├── main.go                    # Entry: prefs/language/config load, window/icon/tray init, exit cleanup
-│   ├── state.go                   # Global app state (log version, log selection, active tab, ...)
+│   ├── state.go                   # Global app state (unified log buffer, log selection, copy hint, active tab, ...)
 │   ├── panels.go                  # RootView and the Server/Proxy/Tools/Log panels
 │   ├── menu.go                    # Top menu (Profile/Theme/Font/Language/Help) and font popup
-│   ├── handlers.go                # Button callbacks (start/stop/save/import/export/diagnostics)
+│   ├── handlers.go                # Button callbacks (start/stop/import/export/diagnostics)
 │   ├── widgets.go                 # Reusable small UI widgets
 │   ├── config.go                  # frpc.toml full-field read/write (custom Marshal/Unmarshal)
 │   ├── prefs.go                   # settings.json persistence (lang/font/log level/theme)
