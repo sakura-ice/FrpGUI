@@ -1,6 +1,6 @@
 # FrpGUI UI language pack (English example).
 # Copy this file to lang/<code>.toml, translate the right-hand values,
-# and switch via environment variable FRPGUI_LANG=<code>.
+# The language is auto-selected from the OS locale; switch manually from the "Language" menu.
 # Keys (left) are stable; code references keys only, never hardcodes text.
 
 app_title = "FrpGUI - v1.0"

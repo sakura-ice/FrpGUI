@@ -4,7 +4,7 @@
 
 ## 1. 总体定位
 
-FrpGUI 是 **frpc（frp 内网穿透客户端）的图形前端**：本身不实现穿透逻辑，只负责配置管理、frpc 子进程生命周期、状态展示与诊断。单二进制跨平台（Windows / macOS / Linux），Go + [Shirei](https://github.com/hasenda/shirei)（IMGUI）即时模式 GUI。
+FrpGUI 是 **frpc（frp 内网穿透客户端）的图形前端**：本身不实现穿透逻辑，只负责配置管理、frpc 子进程生命周期、状态展示与诊断。单二进制跨平台（Windows / macOS / Linux），Go + [Shirei](https://pkg.go.dev/go.hasen.dev/shirei)（IMGUI）即时模式 GUI。
 
 ## 2. 模块布局
 

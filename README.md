@@ -125,7 +125,6 @@ go build -ldflags="-s -w" -o FrpGUI ./cmd/frpguiapp
 ## 多语言与字体
 
 - 新增语言：复制 `lang/zh-CN.toml` 为 `lang/<语言码>.toml`，翻译右侧值并在文件内设置 `lang_name`，无需改代码，「语言」菜单会自动列出。
-- 也可用环境变量 `FRPGUI_LANG=<语言码>` 强制指定（如 `FRPGUI_LANG=en`）。
 - 字体在「字体」菜单中动态枚举系统字体选择，可随时恢复「系统默认」。
 
 ## 主题配色
@@ -192,7 +191,7 @@ FrpGUI/
 │   ├── filepicker.go              # 自绘纯 Go 文件选择弹窗（替代 sqweek/dialog）
 │   ├── confirm.go                 # 通用确认弹窗
 │   ├── icon/                      # 图标源（icon.png 经 go:embed；Windows 资源 resource_windows.syso）
-│   └── *_test.go                  # 14 个测试文件（覆盖率门禁 go test -race）
+│   └── *_test.go                  # 15 个测试文件（覆盖率门禁 go test -race）
 ├── lang/                          # 16 份语言包（zh-CN/zh-TW/en + 13 种其它语言）
 ├── theme/                         # 6 份彩色主题（blue/coffee/green/mint/orange/pink）；minimal/dark 为内置
 ├── profiles/                      # 多配置预设（运行期用户数据，含明文 Token，已被 .gitignore 排除，不入库）
@@ -214,8 +213,8 @@ FrpGUI/
 ## 技术栈
 
 - **语言**：Go
-- **GUI 框架**：[Shirei](https://github.com/hasenhox/shirei)（纯 Go、无 CGO、即时模式 IMGUI）——契合「单一二进制、零依赖」目标。
-- **依赖**：`go.hasen.dev/shirei`（GUI）、`github.com/pelletier/go-toml/v2`（TOML 解析）。文件对话框为自绘纯 Go 实现（`filepicker.go`），无第三方对话框库、无 cgo 依赖，Win/macOS/Linux 三平台均 `CGO_ENABLED=0` 单二进制。
+- **GUI 框架**：[Shirei](https://pkg.go.dev/go.hasen.dev/shirei)（纯 Go、无 CGO、即时模式 IMGUI）——契合「单一二进制、零依赖」目标。
+- **依赖**：`go.hasen.dev/shirei`（GUI）、`github.com/pelletier/go-toml/v2`（TOML 解析）、`golang.org/x/sys`（平台 API）。文件对话框为自绘纯 Go 实现（`filepicker.go`），无第三方对话框库；Windows/Linux 为 `CGO_ENABLED=0` 纯 Go 单二进制，macOS 因 Shirei 的 cocoabackend 经 AppKit 走 cgo，须 `CGO_ENABLED=1` 且在 Mac 上构建（见 `tools/build.go`）。
 
 ---
 

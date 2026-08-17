@@ -86,9 +86,8 @@ func savePrefs(p prefs) {
 	}
 }
 
-// persistPrefs 把当前的语言、字体、日志级别、左栏布局、主题与激活预设写回偏好文件。
-// persistPrefs writes the current language, font, log level, left-sidebar layout, theme, and
-// active profile back.
+// persistPrefs 把当前的语言、字体、日志级别、主题与激活预设写回偏好文件。
+// persistPrefs writes the current language, font, log level, theme, and active profile back.
 func persistPrefs() {
 	savePrefs(prefs{
 		Lang:          appLang,

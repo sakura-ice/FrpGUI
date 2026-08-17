@@ -30,7 +30,7 @@ var framePanic atomic.Bool
 // iconPNG 为窗口图标源（标题栏/任务栏/Alt-Tab 显示）。通过 go:embed 内联到
 // 可执行文件，运行时无需依赖外部图标文件即可生效；Shirei 用 image 解码 PNG
 // 生成 HICON。注意：.ico 无法被标准 image 解码，故窗口图标用 PNG，EXE 文件图标
-// 另由 resource.syso（见 icon.rc）提供多尺寸 ICO。
+// 另由 resource.syso（见 icon_windows.rc）提供多尺寸 ICO。
 // iconPNG is the window icon source (title bar / taskbar / Alt-Tab). Embedded
 // via go:embed so it works at runtime without an external file; Shirei decodes
 // the PNG into an HICON. (.ico can't be decoded by the std image package, so the

@@ -23,8 +23,7 @@
 // fail on some setups), we use Shirei's own main window as the tray notify window — tray
 // callback messages are handled directly by the already-subclassed trayMainProc, removing a
 // whole window and its message loop. We subclass Shirei's main window WndProc to intercept
-// WM_CLOSE: during the test phase it always hides to tray (never quits); only the tray menu
-// running it hides to tray (never quits), while stopped it quits directly; the tray menu
+// WM_CLOSE: while running it hides to tray (never quits); while stopped it quits directly; the tray menu
 // "Exit" also quits directly. Subclassing must happen on the UI thread, so it is dispatched
 // via trayCmdCh. Every operation that touches the Shirei window or frpc state runs on the UI
 // thread through trayCmdCh, and shirei.RequestNextFrame() guarantees that frame is scheduled.

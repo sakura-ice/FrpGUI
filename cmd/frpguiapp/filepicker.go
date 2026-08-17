@@ -3,13 +3,13 @@
 
 // filepicker.go：自绘文件选择弹窗，替代 sqweek/dialog，从而去掉 cgo 依赖，使 Win/macOS/
 // Linux 三平台都能打出纯 Go 单二进制（sqweek/dialog 在 Linux 走 GTK、macOS 走 Cocoa，均依赖
-// cgo，导致无法纯 Go 交叉编译，每个平台都要本机 C 工具链）。本选择器仅用于「导入/导出配置」
-// 两个 TOML 选择器，功能窄，自绘完全够用：目录优先列出、可进入子目录/返回上级、文件名可输入、
-// 导入模式仅显示 .toml、导出模式自动补 .toml 后缀。渲染模式与字体选择弹窗(fontPickerPopup)
+// cgo，导致无法纯 Go 交叉编译，每个平台都要本机 C 工具链）。本选择器用于「导入/导出配置」两个 TOML 选择器，以及诊断包导出（.zip）选择器，
+// 功能窄，自绘完全够用：目录优先列出、可进入子目录/返回上级、文件名可输入、
+// 导入模式仅显示 .toml、导出模式自动补 .toml 后缀、诊断模式导出 .zip。渲染模式与字体选择弹窗(fontPickerPopup)
 // 一致：Popup 遮罩 + 居中卡片，运行于主线程（由 RootView 在检测到 pendingIO 时打开）。
 // filepicker.go: a self-drawn file picker replacing sqweek/dialog to drop the cgo dependency,
 // so Win/macOS/Linux all ship as pure-Go single binaries (sqweek/dialog uses GTK on Linux and
-// Cocoa on macOS, both cgo — blocking pure-Go cross-compilation). Only used for the two TOML
+// Cocoa on macOS, both cgo — blocking pure-Go cross-compilation). Used for the two TOML config
 // config import/export pickers. Mirrors fontPickerPopup: a Popup backdrop + centered card on
 // the main thread.
 package main

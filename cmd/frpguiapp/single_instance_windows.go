@@ -4,10 +4,10 @@
 // SPDX-License-Identifier: MIT
 
 // single_instance_windows.go：Windows 单实例锁（命名互斥体）。
-// 防止软件多开：两个实例同目录会争写同一 frpc.toml/settings.json（非原子写→截断损坏），
+// 防止软件多开：两个实例同目录会争写同一 profiles/<name>.toml/settings.json（非原子写→截断损坏），
 // 且都 Start frpc 会与同一 frps 同名代理冲突。拿到互斥体前先激活已有窗口并退出。
 // single_instance_windows.go: Windows single-instance lock (named mutex). Prevents multi-open:
-// two instances in the same dir race on the same frpc.toml/settings.json and both start frpc,
+// two instances in the same dir race on the same profiles/<name>.toml/settings.json and both start frpc,
 // conflicting on the frps server. Before owning the mutex we activate the existing window
 // and exit.
 package main

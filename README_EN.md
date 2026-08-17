@@ -33,10 +33,6 @@
   from the "Language" menu.
 - **Font picker**: dynamically enumerates every system font, with a one-click "System Default".
 - **Theming**: a single theme dimension. Only two themes are hard-coded fallbacks — "minimal" (light default) and "Dark" (dark base + white text) — which always exist even if every theme file is deleted; the colored themes (blue / green / pink / orange / coffee / mint) are `theme/*.toml` file extensions shipped as examples, deletable and customizable. The "Theme" menu hot-switches and persists; colors are semantic roles and new themes are drop-in (see below).
-- **Resizable + collapsible sidebar**: drag the right edge of the left control panel to resize it (300–720px);
-  click the ‹ button to collapse to a thin strip (▶ to expand). Width and collapsed state are saved to
-  `settings.json` and restored on launch.
-
 ---
 
 ## Download & Run
@@ -55,7 +51,7 @@
 
 ## Build from source
 
-Requires Go 1.21+ (verified with Go 1.26.x).
+Requires Go 1.25+ (verified with Go 1.26.x).
 
 ```bash
 # Run from the repo root
@@ -139,7 +135,6 @@ program:
 
 - Add a language: copy `lang/zh-CN.toml` to `lang/<code>.toml`, translate the right-hand values, and set
   `lang_name` inside the file. No code change needed — the "Language" menu lists it automatically.
-- You can also force a language with the env var `FRPGUI_LANG=<code>` (e.g. `FRPGUI_LANG=en`).
 - Fonts are enumerated dynamically from the system in the "Font" menu; you can restore "System Default"
   at any time.
 
@@ -199,7 +194,7 @@ FrpGUI/
 │   ├── filepicker.go              # Self-drawn pure-Go file picker (replaces sqweek/dialog)
 │   ├── confirm.go                 # Generic confirmation dialog
 │   ├── icon/                      # Icon assets (icon.png via go:embed; Windows resource_windows.syso)
-│   └── *_test.go                  # 14 test files (coverage gated by go test -race)
+│   └── *_test.go                  # 15 test files (coverage gated by go test -race)
 ├── lang/                          # 16 language packs (zh-CN/zh-TW/en + 13 others)
 ├── theme/                         # 6 color themes (blue/coffee/green/mint/orange/pink); minimal/dark built in
 ├── profiles/                      # Multi-config presets (runtime user data w/ plaintext tokens; gitignored)
@@ -221,10 +216,12 @@ FrpGUI/
 ## Tech stack
 
 - **Language**: Go
-- **GUI framework**: [Shirei](https://github.com/hasenhox/shirei) (pure Go, no CGO, immediate-mode
+- **GUI framework**: [Shirei](https://pkg.go.dev/go.hasen.dev/shirei) (pure Go, no CGO, immediate-mode
   IMGUI) — fits the "single binary, zero dependencies" goal.
 - **Dependencies**: `go.hasen.dev/shirei` (GUI), `github.com/pelletier/go-toml/v2` (TOML parsing),
-  `github.com/sqweek/dialog` (macOS/Linux file dialog; to be replaced with a pure-Go impl).
+  `golang.org/x/sys` (platform APIs). The file dialog is a self-drawn pure-Go implementation (`filepicker.go`)
+  — no third-party dialog library, no cgo; Windows/Linux ship as `CGO_ENABLED=0` pure-Go binaries, while macOS
+  needs `CGO_ENABLED=1` (Shirei's cocoabackend uses AppKit via cgo) and must be built on a Mac (see `tools/build.go`).
 
 ---
 
@@ -232,10 +229,12 @@ FrpGUI/
 
 - **macOS / Linux tray not implemented**: close quits for now (Windows already handles it by run state:
   running → tray, stopped → quit).
-- **File dialog cgo dependency**: `sqweek/dialog` pulls in cgo on macOS/Linux, hurting pure-Go
-  cross-compilation; planned to switch to a pure-Go implementation.
-- **Graceful log shutdown is only hooked into the Windows exit path**: on macOS / Linux the window close
-  relies on the periodic (per-second) flush, so an abnormal exit may lose the last ~1s of logs.
+- **File dialog**: self-drawn pure-Go implementation (`filepicker.go`) — no cgo, no third-party dialog
+  library (this replaced `sqweek/dialog`).
+- **Graceful log shutdown (largely closed)**: normal exits (window close → `app.Run()` returns → `defer`
+  cleanup) already flush on all platforms; SIGINT/SIGTERM/SIGHUP are also caught to cover kill/logout/shutdown,
+  and the background flush period is 250ms, so an abnormal termination loses at most ~250ms. The only residual
+  risk is macOS's Cocoa `exit()` Quit path (bypasses POSIX signals and Go defers).
 - Packaging / distribution (installer / signing) is not handled yet.
 
 ---

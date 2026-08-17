@@ -9,9 +9,11 @@
 //	go run ./tools linux           # 交叉构建 Linux
 //	go run ./tools darwin          # 交叉构建 macOS
 //
-// 所有目标均 CGO_ENABLED=0（自绘文件选择器已取代 sqweek/dialog，无 cgo 依赖），
-// Windows 额外加 -H windowsgui（隐藏控制台窗口）。
-// All targets use CGO_ENABLED=0 (the self-drawn picker replaced sqweek/dialog, so no cgo),
+// 除 macOS（cocoabackend 经 AppKit 走 cgo，须 CGO_ENABLED=1）外，其余目标 CGO_ENABLED=0
+// （自绘文件选择器已取代 sqweek/dialog，无 cgo 依赖），Windows 额外加 -H windowsgui（隐藏控制台窗口）。
+// All targets except macOS use CGO_ENABLED=0 (the self-drawn picker replaced sqweek/dialog, so no
+// cgo); macOS needs CGO_ENABLED=1 (cocoabackend uses AppKit via cgo), and Windows additionally gets
+// -H windowsgui (hide the console window).
 // and Windows additionally gets -H windowsgui (hide the console window).
 package main
 

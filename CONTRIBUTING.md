@@ -6,7 +6,7 @@
 
 | 工具 | 版本 | 说明 |
 |---|---|---|
-| Go | 1.26+ | 见 `go.mod` 的 `go` 指令；CI 使用 1.26 |
+| Go | 1.25+ | 见 `go.mod` 的 `go` 指令（当前为 `go 1.25.0`）；CI 使用 1.26 |
 | Git | 任意较新版本 | 用于拉取/提交 |
 | （仅 macOS 构建） | Xcode Command Line Tools / clang | `cocoabackend` 经 AppKit 走 cgo，须 `CGO_ENABLED=1` 且在 Mac 上构建 |
 | （本地可选） | `golangci-lint` / `govulncheck` | 本地可装；CI 必跑，缺失时本地仅告警不阻断 |

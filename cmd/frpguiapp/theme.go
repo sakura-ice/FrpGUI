@@ -58,7 +58,7 @@ type theme struct {
 	RowSelectedBorder [4]float32 // 代理列表选中行外边框 / proxy row selected border
 	RowBgA            [4]float32 // 代理列表斑马纹 A（偶数行） / zebra A (even)
 	RowBgB            [4]float32 // 代理列表斑马纹 B（奇数行） / zebra B (odd)
-	// 左栏拖拽/折叠 / sidebar drag & collapse
+	// 保留/预留色角色（曾用于左栏拖拽/折叠，当前 UI 为顶部标签页未直接引用） / reserved legacy roles
 	DragLineBg    [4]float32 // 拖拽线常态 / drag line rest
 	DragLineHover [4]float32 // 拖拽线悬停（也是强调色） / drag line hover (also accent)
 	StripBg       [4]float32 // 折叠态窄条底 / collapsed strip background
