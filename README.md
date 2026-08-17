@@ -75,8 +75,10 @@ go build -ldflags="-s -w" -o FrpGUI ./cmd/frpguiapp
 > 推荐使用仓库自带的跨平台构建助手（自动设置 CGO / `-H windowsgui` / 按平台命名）：
 > `go run ./tools [windows|linux|darwin]`。产物统一输出到 **`build/<平台>-amd64/`** 子目录
 > （如 `build/windows-amd64/FrpGUI.exe`、`build/linux-amd64/FrpGUI`），按平台区分且被
-> `.gitignore` 的 `build/` 规则忽略，不会污染仓库根目录、也不会误提交。上面的手动
-> `go build -o` 则按你指定的 `-o` 路径输出（多为仓库根）。
+> `.gitignore` 的 `build/` 规则忽略，不会污染仓库根目录、也不会误提交。构建助手还会顺带把
+> `lang/`、`theme/`、`frpc.example.toml` 等运行时资产复制到产物目录，因此 `build/<平台>-amd64/`
+> 是一个可直接运行的完整包（应用按 exe 同级查找语言包与主题，无需再从仓库根启动）。上面的手动
+> `go build -o` 则按你指定的 `-o` 路径输出（多为仓库根），需自行把 `lang/`、`theme/` 放到 exe 同级。
 
 ---
 

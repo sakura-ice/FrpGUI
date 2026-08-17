@@ -24,6 +24,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -37,6 +38,86 @@ func cgoForTarget(goos string) string {
 		return "CGO_ENABLED=1" // cocoabackend 经 AppKit 走 cgo / cocoabackend uses AppKit via cgo
 	}
 	return "CGO_ENABLED=0" // win32backend / x11backend / waylandbackend 均为纯 Go
+}
+
+// copyAsset 将运行时资产（目录或单文件）从仓库根复制到构建输出目录，
+// 使产物自带 lang/、theme/ 等，可直接从 build/<平台>-amd64/ 运行，无需从仓库根启动。
+// copyAsset mirrors a runtime asset (a dir or a single file) from the repo root into the
+// build output dir so the artifact is self-contained (lang/, theme/, ...) and runnable
+// straight from build/<platform>-amd64/ without the repo root as cwd.
+func copyAsset(rel, outDir string) {
+	src := rel
+	dst := filepath.Join(outDir, rel)
+	info, err := os.Stat(src)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "跳过资产（不存在）/ skip asset (missing): %s: %v\n", rel, err)
+		return
+	}
+	if info.IsDir() {
+		if err := copyDir(src, dst); err != nil {
+			fmt.Fprintf(os.Stderr, "复制资产目录失败 / copy asset dir failed: %s: %v\n", rel, err)
+			os.Exit(1)
+		}
+		fmt.Printf("复制资产 / asset: %s/ -> %s\n", rel, dst)
+		return
+	}
+	if err := copyFile(src, dst); err != nil {
+		fmt.Fprintf(os.Stderr, "复制资产文件失败 / copy asset file failed: %s: %v\n", rel, err)
+		os.Exit(1)
+	}
+	fmt.Printf("复制资产 / asset: %s -> %s\n", rel, dst)
+}
+
+// copyDir 递归复制目录（保持文件权限）。
+// copyDir recursively copies a directory, preserving file modes.
+func copyDir(src, dst string) error {
+	if err := os.MkdirAll(dst, 0o755); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(src)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		s := filepath.Join(src, e.Name())
+		d := filepath.Join(dst, e.Name())
+		if e.IsDir() {
+			if err := copyDir(s, d); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := copyFile(s, d); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// copyFile 复制单个文件（保持权限）。
+// copyFile copies a single file, preserving its mode.
+func copyFile(src, dst string) error {
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return err
+	}
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	info, err := in.Stat()
+	if err != nil {
+		return err
+	}
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, info.Mode())
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+	if _, err := io.Copy(out, in); err != nil {
+		return err
+	}
+	return nil
 }
 
 func main() {
@@ -120,4 +201,13 @@ func main() {
 		os.Exit(1)
 	}
 	fmt.Printf("完成 / done: %s\n", out)
+
+	// 复制运行时资产（lang/、theme/、frpc.example.toml）到产物目录，使构建产物自带
+	// 这些目录/文件，可直接从 build/<平台>-amd64/ 运行（应用按 exe 同级查找 lang/theme）。
+	// Mirror runtime assets (lang/, theme/, frpc.example.toml) next to the binary so the
+	// artifact is runnable straight from build/<platform>-amd64/ (the app resolves lang/
+	// theme relative to the executable).
+	for _, asset := range []string{"lang", "theme", "frpc.example.toml"} {
+		copyAsset(asset, outDir)
+	}
 }

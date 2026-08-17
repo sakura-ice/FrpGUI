@@ -93,8 +93,12 @@ The build output is a single binary `FrpGUI` (or `FrpGUI.exe`).
 > per-platform naming for you: `go run ./tools [windows|linux|darwin]`. Artifacts go to a
 > per-platform subdir **`build/<platform>-amd64/`** (e.g. `build/windows-amd64/FrpGUI.exe`,
 > `build/linux-amd64/FrpGUI`), grouped by platform and ignored by `.gitignore`'s `build/` rule
-> (so they never pollute the repo root or get committed). The manual `go build -o` above writes
-> to whatever `-o` path you give it (usually the repo root).
+> (so they never pollute the repo root or get committed). The build helper also mirrors the
+> runtime assets (`lang/`, `theme/`, `frpc.example.toml`) next to the binary, so
+> `build/<platform>-amd64/` is a self-contained, runnable bundle (the app resolves language
+> packs and themes relative to the exe, so no need to launch from the repo root). The manual
+> `go build -o` above writes to whatever `-o` path you give it (usually the repo root) and then
+> you must place `lang/` and `theme/` next to the exe yourself.
 
 ---
 
