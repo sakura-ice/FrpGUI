@@ -181,6 +181,13 @@ program:
   can never end up with no language to pick. A same-named `<code>.toml` on disk overrides the built-in
   (same-name override, mirroring the theme model). The other 13 languages stay pure file extensions
   (deleting the file drops them from the menu).
+- **Language menu order**: `zh-CN` → `zh-TW` → `en` are pinned to the top of the menu; every other
+  language (embedded or on disk) follows in ascending alphabetical order, keeping the list stable and easy
+  to scan.
+- **Default active language**: the persisted choice wins first; otherwise the OS UI language is inferred
+  (`detectOSLang` checks `LC_ALL`/`LC_MESSAGES`/`LANG`, then Windows `GetUserPreferredUILanguages`) and
+  used if it matches an available pack. **If nothing matches, the app falls back to English (`en`)** so a
+  first launch always has a readable UI.
 - Fonts are enumerated dynamically from the system in the "Font" menu; you can restore "System Default"
   at any time.
 

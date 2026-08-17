@@ -14,7 +14,6 @@
 // All targets except macOS use CGO_ENABLED=0 (the self-drawn picker replaced sqweek/dialog, so no
 // cgo); macOS needs CGO_ENABLED=1 (cocoabackend uses AppKit via cgo), and Windows additionally gets
 // -H windowsgui (hide the console window).
-// and Windows additionally gets -H windowsgui (hide the console window).
 //
 // 构建产物统一输出到 build/<goos>-<goarch>/ 子目录（按平台区分），该目录已被 .gitignore
 // 的 build/ 规则忽略，不会误提交、也不会污染仓库根目录。

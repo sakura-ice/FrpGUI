@@ -27,6 +27,41 @@ func TestEnumerateLangsAlwaysIncludesBuiltins(t *testing.T) {
 	}
 }
 
+// TestEnumerateLangsOrdering 断言语言菜单顺序为固定优先（简中→繁中→英）置顶，
+// 其余语言按字母升序跟在后面；这是展示顺序契约，与「删光文件」场景无关。
+// TestEnumerateLangsOrdering asserts the menu order: pinned priority (zh-CN→zh-TW→en) on top,
+// the rest ascending alphabetically after. It is the display-order contract, independent of the
+// "delete all files" scenario.
+func TestEnumerateLangsOrdering(t *testing.T) {
+	dir := t.TempDir()
+	langDir := filepath.Join(dir, "lang")
+	if err := os.MkdirAll(langDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, code := range []string{"fr", "de", "ja"} {
+		if err := os.WriteFile(filepath.Join(langDir, code+".toml"),
+			[]byte("lang_name = \""+code+"\"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old, _ := os.Getwd()
+	defer os.Chdir(old)
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{"zh-CN", "zh-TW", "en", "de", "fr", "ja"}
+	got := enumerateLangs()
+	if len(got) != len(want) {
+		t.Fatalf("enumerateLangs len = %d, want %d (got %v)", len(got), len(want), got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("order[%d] = %q, want %q (full: %v)", i, got[i], want[i], got)
+		}
+	}
+}
+
 // TestBuiltinLangBytes 校验内嵌兜底包的字节可取、且非内置语言返回不存在。
 // TestBuiltinLangBytes checks the embedded fallback packs are retrievable and non-built-ins miss.
 func TestBuiltinLangBytes(t *testing.T) {

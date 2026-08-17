@@ -101,19 +101,29 @@ func langFile(lang string) string {
 	return filepath.Join("lang", lang+".toml")
 }
 
-// enumerateLangs 枚举所有可用的语言码（取各 lang 目录下的 *.toml 文件名，去重并排序）。
-// enumerateLangs lists every available language code (the *.toml basename in any lang dir,
-// deduplicated and sorted).
+// langPriority 语言菜单中固定排在最前的几种语言码：简体中文 → 繁体中文 → 英文。
+// 其余语言无论来自内嵌兜底还是磁盘文件，都按字母升序排在它们之后。
+// langPriority lists the language codes pinned to the top of the menu: Simplified Chinese →
+// Traditional Chinese → English. All other languages (embedded or from disk) follow in ascending
+// alphabetical order.
+var langPriority = []string{"zh-CN", "zh-TW", "en"}
+
+// enumerateLangs 枚举所有可用的语言码，去重并按「固定优先 + 字母序」排列。
+// 简体中文/繁体中文/英文始终排在最前（即便用户删光 lang/*.toml 也如此，见内置兜底），
+// 其余语言（内嵌或磁盘）按字母升序跟在后面，保证语言菜单顺序稳定、可读。
+// enumerateLangs lists every available language code, deduplicated and ordered as
+// "pinned priority then alphabetical". zh-CN/zh-TW/en always lead (even with every lang/*.toml
+// deleted, thanks to the embedded fallback), and the rest follow in ascending alphabetical order.
 func enumerateLangs() []string {
 	seen := map[string]bool{}
-	var out []string
+	var codes []string
 	// 内嵌兜底语言始终可用——即便用户删光了所有 lang/*.toml，也不会出现「无语言可选」。
 	// Built-in fallback languages are always present, so deleting every lang/*.toml can never
 	// leave the app without a selectable language.
 	for _, code := range builtinLangCodes {
 		if !seen[code] {
 			seen[code] = true
-			out = append(out, code)
+			codes = append(codes, code)
 		}
 	}
 	// 文件语言包（同名则覆盖内置，仅追加尚未出现的）。
@@ -136,11 +146,37 @@ func enumerateLangs() []string {
 				continue
 			}
 			seen[code] = true
-			out = append(out, code)
+			codes = append(codes, code)
 		}
 	}
-	sort.Strings(out)
+	// 排列：固定优先语言按既定顺序置顶，其余按字母升序排在其后。
+	// Order: pinned-priority codes go first in their fixed order; the rest follow alphabetically.
+	var out, others []string
+	for _, code := range codes {
+		if isPriorityLang(code) {
+			continue
+		}
+		others = append(others, code)
+	}
+	sort.Strings(others)
+	for _, p := range langPriority {
+		if seen[p] {
+			out = append(out, p)
+		}
+	}
+	out = append(out, others...)
 	return out
+}
+
+// isPriorityLang 判断语言码是否属于固定优先集合（简中/繁中/英）。
+// isPriorityLang reports whether a code is in the pinned-priority set (zh-CN/zh-TW/en).
+func isPriorityLang(code string) bool {
+	for _, p := range langPriority {
+		if p == code {
+			return true
+		}
+	}
+	return false
 }
 
 // langNameOf 取语言包自身的显示名（lang_name 键）；缺失时回退到语言码。
