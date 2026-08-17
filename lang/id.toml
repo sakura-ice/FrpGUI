@@ -88,6 +88,7 @@ log_imported = "Konfigurasi diimpor: %s"
 log_exported = "Konfigurasi diekspor: %s"
 log_cfg_err = "Kesalahan memuat konfigurasi: %s"
 log_copy = "Salin"
+log_copied_hint = "Log disalin"
 
 log_prefs_corrupt = "Berkas pengaturan rusak, menggunakan bawaan: %s"
 

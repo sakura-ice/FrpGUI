@@ -79,6 +79,8 @@ var appState = struct {
 	logSelB          int          // 选中行终点 / selection focus
 	logDrag          bool         // 是否正在鼠标拖选日志行 / whether a log row drag-selection is in progress
 	logStick         bool         // 日志是否处于「钉住底部」模式（用户上滑查看历史时取消，滚回底部恢复） / whether the log is pinned to the bottom (unpinned when the user scrolls up, re-pinned at bottom)
+	logCopyHint      string       // 复制日志后的瞬时提示（显示在「复制」按钮左侧，含 HH:MM:SS 前缀）；3 秒后由渲染循环自动移除 / transient "copied" hint shown left of the Copy button (with HH:MM:SS prefix); auto-removed by the render loop after 3s
+	logCopyHintUntil time.Time    // 提示到期时刻；主线程读写（仅按钮回调与渲染路径触及），遵循单写者不变式，无需加锁 / hint expiry moment; main-thread only (button callback + render path), single-writer invariant, no lock needed
 	selfCheck        bool         // 启动自检是否已执行（仅首帧执行一次） / Whether the startup self-check has run (once, on the first frame)
 	activeTab        string       // 当前顶部标签页：server / proxy / tools / log / current top tab
 	profileNewBuf    string       // 新建预设名输入缓冲 / new-profile name input buffer

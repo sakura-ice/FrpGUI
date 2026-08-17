@@ -8,6 +8,7 @@ package main
 
 import (
 	"strings"
+	"time"
 
 	. "go.hasen.dev/shirei"
 	. "go.hasen.dev/shirei/widgets"
@@ -648,6 +649,19 @@ func LogPanel() {
 		Container(Attrs(Row, CrossMid, Gap(8), Expand), func() {
 			Label(T("log_title"), FontWeight(WeightBold))
 			Filler(1)
+			// 复制成功后的瞬时提示，显示在「复制」按钮左侧：带 HH:MM:SS 前缀，
+			// 3 秒到期由本渲染循环原地移除；3 秒内再次复制会覆盖刷新（前缀时间同步更新，
+			// 用户能确认"这次"复制到了），不新开定时器/goroutine。
+			// Transient "copied" hint left of the Copy button: HH:MM:SS prefix, auto-removed
+			// on 3s expiry by this render loop; repeated copies overwrite it (time prefix
+			// refreshes so the user confirms each copy). No timer/goroutine spawned.
+			if copyHintVisible() {
+				Label(appState.logCopyHint, TextColorVec(Th.TextSecondary))
+				RequestNextFrame() // 维持刷新直到到期，确保到期帧能移除 / keep redrawing until expiry
+			} else if appState.logCopyHint != "" {
+				appState.logCopyHint = "" // 到期移除 / expired → remove
+				RequestNextFrame()
+			}
 			if btn(T("log_copy")) {
 				copyLogSelection()
 			}
@@ -749,8 +763,40 @@ func copyLogSelection() {
 		sb.WriteByte('\n')
 	}
 	RequestTextCopy(sb.String())
-	// 不再写一条「已复制日志」到日志区：复制是只读动作，刷一条日志纯属多余。
-	// No longer logs a "copied" line: copying is read-only, so emitting a log entry is noise.
+	// 不再写一条「已复制日志」到日志区（复制是只读动作，刷日志纯属多余）。
+	// 改为在「复制」按钮左侧显示一条带 HH:MM:SS 前缀的瞬时提示，3 秒后由渲染循环移除；
+	// 连续复制会覆盖刷新（前缀时间同步更新，用户能确认"这次"复制到了）。不新开定时器/goroutine，
+	// 由 LogPanel 每帧检查 logCopyHintUntil 来决定保留/移除，避免额外并发复杂度。
+	// Instead of a log line we show a transient HH:MM:SS-prefixed hint left of the Copy button,
+	// removed after 3s by the render loop. Repeated copies overwrite (time prefix refreshes so
+	// the user can confirm each copy). No timer/goroutine — LogPanel checks logCopyHintUntil
+	// each frame to keep/remove it.
+	setCopyHint()
+	RequestNextFrame()
+}
+
+// setCopyHint 设置「复制成功」瞬时提示：带 HH:MM:SS 前缀 + 文案，并把到期时刻设为当前+3 秒。
+// 仅写 appState 字段（appState.logCopyHint / logCopyHintUntil），不触碰 UI host 或剪贴板，
+// 故可在单元测试中直接调用。连续复制会覆盖写入——前缀时间同步刷新、到期时刻顺延 3 秒，
+// 既避免提示叠加，又让用户能确认"这次"复制确实生效了。
+// setCopyHint sets the transient "copied" hint: HH:MM:SS prefix + message, expiry = now+3s.
+// It only writes appState fields (no UI host / clipboard access) so it is unit-testable.
+// Repeated copies overwrite it — the time prefix refreshes and the expiry slides 3s forward,
+// so hints never stack and the user can confirm each copy took effect.
+func setCopyHint() {
+	now := time.Now()
+	appState.logCopyHint = now.Format("15:04:05") + " " + T("log_copied_hint")
+	appState.logCopyHintUntil = now.Add(3 * time.Second)
+}
+
+// copyHintVisible 由渲染循环每帧调用：仅当提示非空且未到期时才显示。
+// 到期判断与置空解耦——渲染处看到 false 即把 logCopyHint 置空，从而在不引入定时器/goroutine
+// 的前提下实现"3 秒后自动移除"。
+// copyHintVisible is polled every frame by the render loop: shown only while non-empty and
+// unexpired. The expiry check is decoupled from clearing — the renderer sets logCopyHint to ""
+// when this returns false, achieving "auto-remove after 3s" without a timer/goroutine.
+func copyHintVisible() bool {
+	return appState.logCopyHint != "" && time.Now().Before(appState.logCopyHintUntil)
 }
 
 // clearLog 清空界面上的统一日志显示（GUI + frpc 混合缓冲）；磁盘文件日志不受影响，

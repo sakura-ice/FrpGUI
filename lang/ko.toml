@@ -88,6 +88,7 @@ log_imported = "설정 가져옴: %s"
 log_exported = "설정 내보냄: %s"
 log_cfg_err = "설정 로드 오류: %s"
 log_copy = "복사"
+log_copied_hint = "로그 복사됨"
 
 log_prefs_corrupt = "설정 파일이 손상되었습니다. 기본값 사용: %s"
 

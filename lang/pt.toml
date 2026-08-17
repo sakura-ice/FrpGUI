@@ -89,6 +89,7 @@ log_imported = "Configuração importada: %s"
 log_exported = "Configuração exportada: %s"
 log_cfg_err = "Erro ao carregar configuração: %s"
 log_copy = "Copiar"
+log_copied_hint = "Logs copiados"
 
 log_prefs_corrupt = "Arquivo de configurações corrompido, usando padrões: %s"
 

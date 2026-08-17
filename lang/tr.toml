@@ -89,6 +89,7 @@ log_imported = "Yapılandırma içe aktarıldı: %s"
 log_exported = "Yapılandırma dışa aktarıldı: %s"
 log_cfg_err = "Yapılandırma yükleme hatası: %s"
 log_copy = "Kopyala"
+log_copied_hint = "Günlük kopyalandı"
 
 log_prefs_corrupt = "Ayar dosyası bozuk, varsayılanlar kullanılıyor: %s"
 

@@ -88,6 +88,7 @@ log_imported = "Đã nhập cấu hình: %s"
 log_exported = "Đã xuất cấu hình: %s"
 log_cfg_err = "Lỗi tải cấu hình: %s"
 log_copy = "Sao chép"
+log_copied_hint = "Đã sao chép nhật ký"
 
 log_prefs_corrupt = "Tệp cài đặt bị hỏng, dùng mặc định: %s"
 

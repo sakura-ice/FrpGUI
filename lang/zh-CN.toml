@@ -108,6 +108,7 @@ log_imported = "已导入配置：%s"
 log_exported = "已导出配置：%s"
 log_cfg_err = "配置加载错误：%s"
 log_copy = "复制"
+log_copied_hint = "已复制日志"
 
 log_prefs_corrupt = "设置文件损坏，已使用默认值：%s"
 
