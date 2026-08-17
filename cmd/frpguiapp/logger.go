@@ -197,7 +197,7 @@ func (l *FileLogger) run() {
 		}
 	}
 
-	ticker := time.NewTicker(time.Second)
+	ticker := time.NewTicker(250 * time.Millisecond)
 	defer ticker.Stop()
 
 	for {
@@ -205,8 +205,9 @@ func (l *FileLogger) run() {
 		case e := <-l.ch:
 			writeEntry(e)
 		case <-ticker.C:
-			// 周期 flush，避免进程异常退出时丢失近 1 秒内的日志。
-			// Periodic flush so a crash loses at most ~1s of recent logs.
+			// 周期 flush，避免进程异常终止（kill/崩溃/断电）时丢失近 250ms 内的日志。
+			// Periodic flush so an abnormal termination (kill/crash/power loss) loses at most
+			// ~250ms of recent logs.
 			flush()
 		case <-l.quit:
 			// 排空剩余条目后关闭文件。

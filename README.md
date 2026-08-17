@@ -222,7 +222,7 @@ FrpGUI/
 ## 已知限制 / 后续计划
 
 - **macOS / Linux 托盘未实现**：当前关闭即退出（Windows 已按运行状态动态处理：运行中→托盘，未运行→退出）。
-- **日志优雅退出仅 Hook 了 Windows 退出路径**：macOS / Linux 关闭窗口时依赖周期 flush（每秒）落盘，异常退出可能丢失最后 1 秒内的日志。
+- **日志优雅退出（已基本闭环）**：正常退出路径（`app.Run()` 返回后 `defer`）已统一兜底——先停 frpc 子进程再优雅落盘，macOS / Linux / Windows 关窗均零丢失；另注册 SIGINT/SIGTERM/SIGHUP 信号处理器，覆盖 `kill`、终端中断、桌面会话注销/系统关机等信号类终止；后台写入线程的 flush 周期由 1s 收紧到 250ms，任何绕过清理的异常终止最多丢失约 250ms 日志。唯一残余风险是 **macOS 经 Cocoa 的 `exit()` 直接退出的 Quit 路径**（不经过 POSIX 信号、也不触发 Go defer）。
 - 打包分发（安装包 / 签名）尚未处理。
 
 ---

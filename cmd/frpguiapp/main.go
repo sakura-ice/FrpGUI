@@ -14,7 +14,9 @@ import (
 	_ "embed"
 	"fmt"
 	"os"
+	"os/signal"
 	"sync/atomic"
+	"syscall"
 
 	. "go.hasen.dev/shirei"
 	app "go.hasen.dev/shirei/app"
@@ -166,6 +168,25 @@ func main() {
 	defer func() {
 		_ = frpc.Stop()
 		shutdownLogging()
+	}()
+	// 信号兜底：kill / 终端中断(Ctrl+C) / 桌面会话注销或系统关机时，系统会向进程投递
+	// SIGINT/SIGTERM/SIGHUP。注册处理器后统一走与关窗相同的清理逻辑（frpc.Stop +
+	// shutdownLogging），避免在这些异常终止路径下丢失日志或残留孤儿 frpc。Stop/shutdownLogging
+	// 均幂等，与下方 defer 及 Windows 托盘退出分支互不冲突；收到任一信号后即显式 os.Exit(0)，
+	// 因为 os/signal 拦截后不会触发默认终止，需自行退出以免进程残留。
+	// 注意：macOS 经 Cocoa 的 Quit（exit()）不经过 POSIX 信号，仍依赖 Run 返回后的 defer；
+	// 本处理器覆盖的是信号类终止路径（kill / 注销 / 关机）。
+	// Signal fallback: SIGINT/SIGTERM/SIGHUP are delivered on kill, Ctrl+C, session logout, and
+	// system shutdown. We funnel them through the same idempotent cleanup as window-close, so an
+	// abnormal-but-signaled termination still flushes logs and stops the frpc child. Cocoa's Quit
+	// (exit()) on macOS bypasses POSIX signals and still relies on the post-Run defer above.
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
+	go func() {
+		<-sigCh
+		_ = frpc.Stop()
+		shutdownLogging()
+		os.Exit(0)
 	}()
 	// 帧循环顶层兜底：任一帧回调 panic 时记录堆栈并跳过本帧，避免整个 GUI 崩溃；
 	// 置 framePanic 后后续帧只渲染错误提示，防止反复 panic 刷屏。
