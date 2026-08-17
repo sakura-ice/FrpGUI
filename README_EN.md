@@ -15,6 +15,28 @@
 
 ---
 
+## Background & Intent
+
+FrpGUI was initiated on 2026-08-13 (author Mirai, MIT License) as a third-party graphical
+client in the frp ecosystem. Its intent comes from an early requirements document; the core
+points are:
+
+- **Audience & value**: let non-technical users easily configure and manage intranet penetration
+  tunnels without hand-editing `frpc.toml` or using the command line.
+- **Product principles**: cross-platform native, lightweight, zero-dependency — ship a single
+  native binary (no GTK/Qt runtime, roughly ~10MB) that runs by double-clicking after download.
+- **Tech rationale**: Go + Shirei (pure Go, no CGO, immediate-mode IMGUI, friendly to AI-assisted
+  development), aligned with frp's core stack for long-term maintenance.
+- **Deployment shape**: host app + a standalone `frpc` binary, invoked via `os/exec`; frpc is
+  downloaded by the user from official Releases (never bundled or compiled from source).
+- **Collaboration model**: the project is developed primarily through AI conversation, so the code
+  stays clear and modular, with Chinese comments at key logic.
+
+> This intent was distilled from the project's early kickoff requirements document; that document
+> has served its purpose and its spirit is now merged into this README and the dev docs.
+
+---
+
 ## Features
 
 - **Cross-platform native apps**: runs natively on Windows / macOS / Linux with a natural look.
