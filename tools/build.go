@@ -120,6 +120,26 @@ func copyFile(src, dst string) error {
 	return nil
 }
 
+// syncBuiltinLangs 在编译前把仓库根 lang/ 下的三套兜底语言包（en/zh-CN/zh-TW）同步进
+// cmd/frpguiapp/builtinlang/，供 //go:embed 编译进二进制。这样「仓库根 lang/ 为唯一来源」，
+// 内嵌只是它的编译期快照——改语言包只改一处，构建自动同步。根 lang/ 缺失某份（不应发生）
+// 则报错退出。
+// syncBuiltinLangs mirrors the three fallback packs (en/zh-CN/zh-TW) from repo-root lang/ into
+// cmd/frpguiapp/builtinlang/ before compiling, so //go:embed bakes them into the binary. Repo-root
+// lang/ stays the single source of truth; the embed is just a compile-time snapshot — edit once.
+func syncBuiltinLangs() {
+	const dstDir = "cmd/frpguiapp/builtinlang"
+	for _, code := range []string{"en", "zh-CN", "zh-TW"} {
+		src := filepath.Join("lang", code+".toml")
+		dst := filepath.Join(dstDir, code+".toml")
+		if err := copyFile(src, dst); err != nil {
+			fmt.Fprintf(os.Stderr, "同步内嵌语言包失败 / sync builtin lang failed: %s: %v\n", code, err)
+			os.Exit(1)
+		}
+	}
+	fmt.Println("同步内嵌语言包 / synced builtin langs: en, zh-CN, zh-TW")
+}
+
 func main() {
 	target := ""
 	if len(os.Args) > 1 {
@@ -149,6 +169,10 @@ func main() {
 		os.Exit(2)
 	}
 	goarch := "amd64" // 当前仅构建 amd64（GUI 未做 386/arm 适配）/ only amd64 is built today
+
+	// 编译前先把三套兜底语言包同步进内嵌目录（保证 embed 与仓库根 lang/ 一致）。
+	// Sync the three fallback packs into the embed dir before compiling (keep embed == repo-root lang/).
+	syncBuiltinLangs()
 
 	// 构建产物统一输出到 build/<goos>-<goarch>/ 子目录，按平台区分，避免污染仓库根目录；
 	// 该目录已被 .gitignore 的 build/ 规则忽略，不会误提交。

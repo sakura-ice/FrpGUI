@@ -1,0 +1,257 @@
+# FrpGUI 界面语言包（简体中文，默认）。
+# 做多语言：复制本文件为 lang/<语言码>.toml 并翻译右侧值，
+# 默认按系统语言自动选择；可在「语言」菜单中手动切换。
+# 键名（左侧）保持稳定，代码只引用键名，不写死文案。
+
+app_title = "FrpGUI - v1.0"
+
+# 顶部菜单栏（字体 / 模式 / 主题 / 语言 / 帮助）
+menu_font = "字体"
+menu_mode = "模式"
+menu_theme = "主题"
+menu_language = "语言"
+menu_help = "帮助"
+menu_about = "关于"
+lang_reload = "重新载入"
+
+# 配色模式（浅色=马卡龙淡色+黑字，深色=暗底+白字）
+mode_light = "浅色"
+mode_dark = "深色"
+
+# 语言包自身的显示名（语言菜单用它列出，永远可读）；新增语言包时改这里即可。
+# The pack's own display name (used by the language menu so it's always readable); set this
+# when adding a new language pack.
+lang_name = "简体中文"
+theme_minimal = "浅色"
+theme_dark = "深色"
+
+# 字体选择：打开弹窗列出系统全部字体（动态枚举），可恢复「系统默认」。
+# Font: open a dialog listing every system font (dynamic); can restore "System Default".
+font_picker_title = "选择字体"
+font_select = "选择字体…"
+font_system = "系统默认"
+font_current = "（当前）"
+
+# 关于弹窗
+about_title = "FrpGUI"
+about_version = "版本 1.0.0"
+about_desc = "frpc 的图形化配置与管理工具"
+about_copyright = "© 2026 FrpGUI · MIT License"
+about_close = "关闭"
+
+# 系统托盘右键菜单（Windows：运行中关闭→最小化到托盘）
+tray_main = "主界面"
+tray_start = "启动"
+tray_stop = "停止"
+tray_exit = "退出"
+
+# 控制区按钮（导入/导出/保存/新增代理）
+menu_import = "导入"
+menu_export = "导出"
+menu_save = "保存"
+menu_add_proxy = "新增"
+
+# 控制区
+start = "启动"
+stop = "停止"
+status_prefix = "状态："
+
+# 服务器配置
+server_title = "服务器配置"
+server_addr = "服务端地址"
+server_port = "服务端端口"
+token = "Token"
+
+# 代理列表 / 详情
+proxy_list_title = "代理列表"
+add = "新增"
+proxy_editor_title = "详情"
+select_proxy_hint = "选择或新增代理"
+f_name = "名称"
+f_type = "网络协议"
+f_local_ip = "本地IP"
+f_local_port = "本地端口"
+f_remote_port = "远程端口"
+f_subdomain = "子域名"
+delete_proxy = "删除"
+
+# 运行日志
+log_title = "运行日志"
+
+# 文件选择对话框标题
+dlg_import_title = "导入配置"
+dlg_export_title = "导出配置"
+
+# 控制区状态文案
+status_loaded_title = "已加载："       # 第二行标题（黑色）；后面跟随已加载的配置文件名
+status_default_cfg = "默认配置"         # 未找到配置文件时的占位名（显示为「已加载：默认配置」）
+status_import_failed = "导入失败：%s"   # 同时写入日志
+status_export_failed = "导出失败：%s"   # 同时写入日志
+
+# frpc 运行状态代码（按当前语言翻译；详情为技术错误信息，不翻译）
+status_stopped = "已停止"
+status_running = "运行中"
+status_start_failed = "启动失败"
+status_conn_failed = "连接失败"
+
+# 程序日志文案（%s 为占位符）
+log_startup = "FrpGUI 启动（自检）"
+log_frpc_found = "已定位 frpc：%s"
+log_frpc_missing_warn = "警告：未找到 frpc - %s"
+log_cfg_loaded = "已加载配置：%s"
+log_cfg_default = "未找到 %s，已载入默认配置"
+log_stopping = "正在停止 frpc..."
+log_starting = "正在启动 frpc..."
+log_start_failed = "启动失败：%s"
+log_op_failed = "操作失败：%s"
+log_imported = "已导入配置：%s"
+log_exported = "已导出配置：%s"
+log_cfg_err = "配置加载错误：%s"
+log_copy = "复制"
+log_copied_hint = "已复制日志"
+
+log_prefs_corrupt = "设置文件损坏，已使用默认值：%s"
+
+font_rescan = "刷新字体列表"
+
+io_up = "上一级"
+io_open = "打开"
+io_save = "保存"
+io_cancel = "取消"
+io_error_empty = "请输入文件名"
+io_error_notfound = "文件不存在"
+io_error_read = "无法读取目录：%s"
+
+# FrpGUI v1.1 added keys
+tab_server = "服务端"
+tab_proxy = "代理"
+tab_tools = "工具"
+tab_log = "日志"
+menu_profile = "预设"
+profile_manage = "管理…"
+srv_title = "服务端"
+srv_addr = "服务端地址"
+srv_port = "服务端端口"
+srv_auth_method = "鉴权方式"
+srv_token = "Token"
+srv_oidc_id = "OIDC 客户端"
+srv_oidc_secret = "OIDC 密钥"
+srv_oidc_audience = "OIDC 受众"
+srv_oidc_endpoint = "OIDC 令牌地址"
+srv_oidc_scope = "OIDC 权限范围"
+srv_user = "用户"
+srv_tls = "TLS 加密"
+srv_tls_cert = "TLS 证书文件"
+srv_tls_key = "TLS 密钥文件"
+srv_tls_ca = "TLS 受信任 CA"
+srv_tls_servername = "TLS 服务器名"
+srv_transport_protocol = "传输协议"
+srv_pool_count = "连接池数量"
+srv_heartbeat_interval = "心跳间隔（秒）"
+srv_heartbeat_timeout = "心跳超时（秒）"
+srv_dial_timeout = "拨号超时（秒）"
+srv_dial_keepalive = "拨号保活（秒）"
+srv_connect_local_ip = "连接本地IP"
+srv_proxy_url = "代理 URL"
+srv_login_fail_exit = "登录失败退出"
+srv_dns = "DNS 服务器"
+srv_nat_hole = "STUN 服务器"
+srv_admin_addr = "管理地址"
+srv_admin_port = "管理端口"
+srv_admin_user = "管理用户"
+srv_admin_pwd = "管理密码"
+srv_start = "启动命令"
+f_custom_domains = "自定义域名"
+f_locations = "路径"
+f_http_user = "HTTP 用户"
+f_http_pwd = "HTTP 密码"
+f_host_header_rewrite = "Host 重写"
+f_role = "角色"
+f_sk = "SK"
+f_server_name = "服务端名称"
+f_allow_users = "允许用户"
+f_multiplexing = "多路复用"
+f_use_compression = "启用压缩"
+f_use_encryption = "启用加密"
+f_proxy_protocol = "Proxy Protocol"
+f_bandwidth = "带宽限制"
+f_group = "分组"
+f_group_key = "分组密钥"
+f_plugin = "插件"
+f_plugin_params = "插件参数（k=v, ...）"
+f_healthcheck = "存活检测"
+f_hc_type = "类型"
+f_hc_interval = "间隔（秒）"
+f_hc_timeout = "超时（秒）"
+f_hc_max_failed = "最大失败次数"
+f_hc_path = "路径"
+f_hc_url = "URL"
+tool_profiles = "配置预设"
+tool_new_profile = "新预设名称"
+tool_profile_create = "创建"
+tool_profile_rename = "重命名为"
+tool_profile_rename_btn = "重命名"
+tool_profile_delete = "删除当前"
+tool_net = "网络测试"
+tool_connectivity_test = "连通性测试"
+tool_latency_test = "延迟测试"
+tool_autostart = "开机自启"
+tool_autostart_status = "状态：%s"
+tool_autostart_on = "启用"
+tool_autostart_off = "禁用"
+on = "开"
+off = "关"
+log_profile_missing = "预设不存在：%s"
+log_profile_exists = "预设已存在：%s"
+log_profile_created = "已创建预设：%s"
+log_profile_switched = "已切换到预设：%s"
+log_profile_last = "无法删除最后一个预设"
+log_profile_del_fail = "删除失败：%s"
+log_profile_deleted = "已删除预设：%s"
+log_profile_rename_fail = "重命名失败（名称冲突或无效）"
+log_profile_renamed = "已重命名预设：%s → %s"
+log_testing = "测试中…"
+log_connectivity_ok = "连通性正常"
+log_connectivity_fail = "连通性失败：%s"
+log_latency_ok = "延迟：%.2f 毫秒"
+log_latency_fail = "延迟测试失败：%s"
+log_autostart_fail = "开机自启设置失败：%s"
+log_autostart_on = "已启用开机自启"
+log_autostart_off = "已禁用开机自启"
+
+# added/curated keys
+log_clear = "清空"
+log_cleared = "日志已清空"
+
+# diagnostics export (phase 3)
+tool_diag = "诊断支持"
+tool_export_diag = "导出诊断信息"
+tool_diag_hint = "将日志、构建信息与脱敏后的配置打包为 zip，便于提交支持。"
+dlg_diag_title = "导出诊断信息包"
+log_diag_exported = "诊断信息包已导出：%s"
+log_diag_fail = "诊断信息导出失败：%s"
+
+# phase-3 security / integrity (clear credentials, frpc integrity, confirm)
+tool_security = "安全"
+tool_frpc_check = "校验 frpc 完整性"
+tool_frpc_check_hint = "计算 frpc 二进制的 SHA256，并与同目录下的 frpc.sha256 基准（若有）比对。"
+tool_frpc_no_pin = "SHA256：%s（未配置校验基准）"
+tool_frpc_matched = "SHA256：%s（与基准一致）"
+tool_frpc_mismatch = "警告：SHA256 %s 与基准不一致，二进制可能已被篡改！"
+tool_frpc_err = "完整性校验失败：%s"
+tool_clear_creds = "清除凭据（当前预设）"
+tool_clear_creds_all = "清除凭据（全部预设）"
+tool_clear_creds_hint = "清空 token/密码等敏感字段，保留配置结构。"
+log_cleared_creds = "已清除当前预设的凭据。"
+log_cleared_creds_all = "已清除 %d 个预设的凭据。"
+log_clear_creds_fail = "清除凭据失败：%s"
+log_frpc_integrity_warn = "frpc 完整性不一致：%s，二进制可能已被篡改。"
+confirm_title = "确认"
+confirm_ok = "确定"
+confirm_cancel = "取消"
+confirm_msg_clear_active = "此操作将清空当前预设中的 token/密码等敏感字段，且不可撤销。确定继续？"
+confirm_msg_clear_all = "此操作将清空全部预设中的 token/密码等敏感字段，且不可撤销。确定继续？"
+
+# file picker traversal error (phase 4 fix)
+io_error_traversal = "路径非法：文件名不能包含目录跳转"
+status_save_failed = "保存失败：%s"     # 同时写入日志

@@ -175,6 +175,12 @@ program:
 
 - Add a language: copy `lang/zh-CN.toml` to `lang/<code>.toml`, translate the right-hand values, and set
   `lang_name` inside the file. No code change needed — the "Language" menu lists it automatically.
+- **Hard-coded fallback languages (3, never disappear)**: `zh-CN` (Simplified Chinese), `zh-TW`
+  (Traditional Chinese), and `en` (English) are baked into the binary via `go:embed` (see
+  `lang_builtin.go`). Even if every `lang/*.toml` is deleted, these three remain selectable — the app
+  can never end up with no language to pick. A same-named `<code>.toml` on disk overrides the built-in
+  (same-name override, mirroring the theme model). The other 13 languages stay pure file extensions
+  (deleting the file drops them from the menu).
 - Fonts are enumerated dynamically from the system in the "Font" menu; you can restore "System Default"
   at any time.
 
@@ -229,13 +235,14 @@ FrpGUI/
 │   ├── single_instance_{windows,other}.go  # Single-instance lock (platform split)
 │   ├── startup_{windows,linux,darwin}.go   # Autostart (platform split)
 │   ├── theme.go                   # Theming (single dimension; hue+sat derive 25 semantic roles)
-│   ├── lang.go                    # Language-pack loading and dynamic enumeration
+│   ├── lang.go                    # Language-pack loading and dynamic enumeration (file first, built-in fallback)
+│   ├── lang_builtin.go            # Embedded fallback language packs (zh-CN/zh-TW/en, go:embed)
 │   ├── locale_{windows,other}.go  # OS language detection (platform split)
 │   ├── filepicker.go              # Self-drawn pure-Go file picker (replaces sqweek/dialog)
 │   ├── confirm.go                 # Generic confirmation dialog
 │   ├── icon/                      # Icon assets (icon.png via go:embed; Windows resource_windows.syso)
 │   └── *_test.go                  # 15 test files (coverage gated by go test -race)
-├── lang/                          # 16 language packs (zh-CN/zh-TW/en + 13 others)
+├── lang/                          # 16 language packs (zh-CN/zh-TW/en also embedded as built-in fallback + 13 others)
 ├── theme/                         # 6 color themes (blue/coffee/green/mint/orange/pink); minimal/dark built in
 ├── profiles/                      # Multi-config presets (runtime user data w/ plaintext tokens; gitignored)
 ├── tools/                         # Build & supply-chain: build.go (cross-build), sbom.go (SBOM)

@@ -10,6 +10,12 @@
 // Language packs are drop-in: lang/<code>.toml. This file enumerates installed packs,
 // infers the default from the OS locale, and looks up text by key. Adding a language is just
 // dropping a toml — no code change; the language menu lists each pack by its own lang_name.
+//
+// 兜底：简体中文/繁体中文/英文三套经 embed 编译进二进制（见 lang_builtin.go），
+// 即便用户删光 lang/*.toml 也始终可用；磁盘同名 .toml 覆盖内置（同名则覆盖）。
+// Fallback: Simplified/Traditional Chinese/English are embedded in the binary (see lang_builtin.go)
+// and always usable even if every lang/*.toml is deleted; a same-named on-disk .toml overrides
+// the built-in.
 package main
 
 import (
@@ -27,16 +33,37 @@ import (
 // T() instead of being hardcoded in the source.
 var langStrings = map[string]string{}
 
-// loadLang 载入指定语言文件（如 "zh-CN"）到 langStrings；失败则在终端告警并保持现状。
-// loadLang loads a language file (e.g. "zh-CN") into langStrings; on failure it warns on the
-// terminal and keeps the current state.
+// loadLang 载入指定语言到 langStrings：同名磁盘文件优先（用户可覆盖内置），缺失则回退
+// 内嵌兜底，再不行回退内置英文，避免界面满屏 "!key"。
+// loadLang loads a language into langStrings: a same-named on-disk file takes priority (user
+// override), a missing file falls back to the embedded pack, and a total miss falls back to the
+// embedded English pack so the UI never floods with "!key".
 func loadLang(lang string) {
-	path := langFile(lang)
-	data, err := os.ReadFile(path)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "load lang failed:", err)
+	// 同名磁盘文件优先（覆盖内置）。
+	// A same-named on-disk file wins (overrides the built-in).
+	if data, err := os.ReadFile(langFile(lang)); err == nil {
+		applyLangData(data)
 		return
 	}
+	// 文件缺失 → 内嵌兜底（简体中文/繁体中文/英文）。
+	// File missing → embedded fallback (Simplified/Traditional Chinese/English).
+	if b, ok := builtinLangBytes(lang); ok {
+		applyLangData(b)
+		return
+	}
+	// 既无文件也无内置（如被删除的其它语言）→ 回退内置英文。
+	// Neither file nor built-in (e.g. a deleted extra language) → embedded English fallback.
+	if b, ok := builtinLangBytes("en"); ok {
+		applyLangData(b)
+		fmt.Fprintln(os.Stderr, "load lang failed, fallback to en:", lang)
+		return
+	}
+	fmt.Fprintln(os.Stderr, "load lang failed, no built-in pack for", lang)
+}
+
+// applyLangData 把一份语言包 TOML 解析并写入当前生效的 langStrings；解析失败仅告警。
+// applyLangData parses a language-pack TOML into the active langStrings; on parse failure it warns.
+func applyLangData(data []byte) {
 	var tbl map[string]string
 	if err := toml.Unmarshal(data, &tbl); err != nil {
 		fmt.Fprintln(os.Stderr, "parse lang failed:", err)
@@ -80,6 +107,17 @@ func langFile(lang string) string {
 func enumerateLangs() []string {
 	seen := map[string]bool{}
 	var out []string
+	// 内嵌兜底语言始终可用——即便用户删光了所有 lang/*.toml，也不会出现「无语言可选」。
+	// Built-in fallback languages are always present, so deleting every lang/*.toml can never
+	// leave the app without a selectable language.
+	for _, code := range builtinLangCodes {
+		if !seen[code] {
+			seen[code] = true
+			out = append(out, code)
+		}
+	}
+	// 文件语言包（同名则覆盖内置，仅追加尚未出现的）。
+	// File packs (a same-named file overrides the built-in; only newly-seen codes are appended).
 	for _, dir := range langDirs() {
 		entries, err := os.ReadDir(dir)
 		if err != nil {
@@ -110,19 +148,32 @@ func enumerateLangs() []string {
 // langNameOf returns a pack's own display name (the lang_name key), falling back to the code.
 // This lets the language menu list each pack in its own language.
 func langNameOf(code string) string {
-	p := langFile(code)
-	data, err := os.ReadFile(p)
-	if err != nil {
-		return code
+	// 先文件（同名覆盖内置），再内嵌兜底，最后回退语言码。
+	// File first (same-name override), then embedded fallback, finally the code itself.
+	if data, err := os.ReadFile(langFile(code)); err == nil {
+		if name, ok := langNameFromData(data); ok {
+			return name
+		}
 	}
-	var tbl map[string]string
-	if err := toml.Unmarshal(data, &tbl); err != nil {
-		return code
-	}
-	if n, ok := tbl["lang_name"]; ok && n != "" {
-		return n
+	if b, ok := builtinLangBytes(code); ok {
+		if name, ok := langNameFromData(b); ok {
+			return name
+		}
 	}
 	return code
+}
+
+// langNameFromData 从语言包 TOML 字节里取 lang_name；缺失或空白返回 ("", false)。
+// langNameFromData extracts lang_name from a pack's TOML bytes; ("", false) if missing/blank.
+func langNameFromData(data []byte) (string, bool) {
+	var tbl map[string]string
+	if err := toml.Unmarshal(data, &tbl); err != nil {
+		return "", false
+	}
+	if n, ok := tbl["lang_name"]; ok && strings.TrimSpace(n) != "" {
+		return n, true
+	}
+	return "", false
 }
 
 // normalizeLangTag 把操作系统返回的区域串规范化为小写「语言-地区」形式。

@@ -149,6 +149,10 @@ go build -ldflags="-s -w" -o FrpGUI ./cmd/frpguiapp
 ## 多语言与字体
 
 - 新增语言：复制 `lang/zh-CN.toml` 为 `lang/<语言码>.toml`，翻译右侧值并在文件内设置 `lang_name`，无需改代码，「语言」菜单会自动列出。
+- **内置保底语言（3 套，永不消失）**：`zh-CN`（简体中文）、`zh-TW`（繁體中文）、`en`（English）
+  经 `go:embed` 编译进二进制（见 `lang_builtin.go`），即便用户删光了所有 `lang/*.toml`，
+  也始终可选可用、不会出现「没有语言可选」的窘境。磁盘上若存在同名 `<code>.toml`，则覆盖
+  内置版本（同名则覆盖），与主题的内置/文件关系一致。其余 13 种语言仍为纯文件扩展（删了即从菜单消失）。
 - 字体在「字体」菜单中动态枚举系统字体选择，可随时恢复「系统默认」。
 
 ## 主题配色
@@ -210,13 +214,14 @@ FrpGUI/
 │   ├── single_instance_{windows,other}.go  # 单实例锁（平台拆分）
 │   ├── startup_{windows,linux,darwin}.go   # 开机自启（平台拆分）
 │   ├── theme.go                   # 主题（单一维度，hue+sat 派生 25 个语义角色）
-│   ├── lang.go                    # 语言包加载与动态枚举
+│   ├── lang.go                    # 语言包加载与动态枚举（文件优先，缺失回退内置）
+│   ├── lang_builtin.go            # 内嵌兜底语言包（zh-CN/zh-TW/en，go:embed）
 │   ├── locale_{windows,other}.go  # OS 语言推断（平台拆分）
 │   ├── filepicker.go              # 自绘纯 Go 文件选择弹窗（替代 sqweek/dialog）
 │   ├── confirm.go                 # 通用确认弹窗
 │   ├── icon/                      # 图标源（icon.png 经 go:embed；Windows 资源 resource_windows.syso）
 │   └── *_test.go                  # 15 个测试文件（覆盖率门禁 go test -race）
-├── lang/                          # 16 份语言包（zh-CN/zh-TW/en + 13 种其它语言）
+├── lang/                          # 16 份语言包（zh-CN/zh-TW/en 亦内嵌进二进制作兜底 + 13 种其它语言）
 ├── theme/                         # 6 份彩色主题（blue/coffee/green/mint/orange/pink）；minimal/dark 为内置
 ├── profiles/                      # 多配置预设（运行期用户数据，含明文 Token，已被 .gitignore 排除，不入库）
 ├── tools/                         # 构建与供应链工具：build.go（跨平台构建）、sbom.go（SBOM 生成）
