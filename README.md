@@ -229,7 +229,7 @@ FrpGUI/
 ├── theme/                         # 6 份彩色主题（blue/coffee/green/mint/orange/pink）；minimal/dark 为内置
 ├── profiles/                      # 多配置预设（运行期用户数据，含明文 Token，已被 .gitignore 排除，不入库）
 ├── tools/                         # 构建与供应链工具：build.go（跨平台构建）、sbom.go（SBOM 生成）
-├── docs/                          # 架构/踩坑/发布/安全 文档（ARCHITECTURE/DEVELOPMENT_PITFALLS/RELEASE + 中文踩坑；除中文踩坑外各有 _EN 英文版）
+├── docs/                          # 架构/踩坑/发布/安全 文档（ARCHITECTURE/DEVELOPMENT_PITFALLS/RELEASE 均提供 _EN 英文版）
 ├── frp_*/                         # 官方 frpc 解压目录（运行期放置 frpc 二进制；gitignored，不入库）
 ├── logs/                          # 运行期日志（按月分目录；gitignored）
 ├── frpc.example.toml              # 配置示例模板（可入库）

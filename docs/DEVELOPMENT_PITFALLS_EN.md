@@ -1,0 +1,400 @@
+# FrpGUI — Development Pitfalls & Solutions
+
+> Applies to: frp client GUI (Go + Shirei v0.6.6 IMGUI), Windows / macOS / Linux.
+> This document collects the pitfalls hit while building the project — from scaffolding to the
+> system-tray feature — with root-cause analysis and the final fixes, for future maintenance.
+
+---
+
+## Table of Contents
+
+1. [Shirei window blank after hide/restore (content-hash render skip)](#1-shirei-window-blank-after-hiderestore-content-hash-render-skip)
+2. [System tray: standalone host window CreateWindowExW fails (error 1400)](#2-system-tray-standalone-host-window-createwindowexw-fails-error-1400)
+3. [GWLP_WNDPROC constant overflow](#3-gwlp_wndproc-constant-overflow)
+4. [Subclassing WndProc must run on the main thread](#4-subclassing-wndproc-must-run-on-the-main-thread)
+5. [Intercepting WM_CLOSE must still allow a real exit](#5-intercepting-wm_close-must-still-allow-a-real-exit)
+6. [Font picker list overflows with no scrollbar](#6-font-picker-list-overflows-with-no-scrollbar)
+7. [settings.json path and window centering](#7-settingsjson-path-and-window-centering)
+8. [Window icon: .ico cannot be decoded by the std image package](#8-window-icon-ico-cannot-be-decoded-by-the-std-image-package)
+9. [Cross-platform file split compile pitfalls](#9-cross-platform-file-split-compile-pitfalls)
+10. [File dialog: sqweek/dialog pulls in cgo](#10-file-dialog-sqweekdialog-pulls-in-cgo)
+11. [Process management: never kill the user's own frpc](#11-process-management-never-kill-the-users-own-frpc)
+12. [Build flags and go.mod / go.sum](#12-build-flags-and-gomod--gosum)
+13. [Font / language hot-reload design](#13-font--language-hot-reload-design)
+14. [Stopping frpc misreports "connection failed" (Windows Kill exit code)](#14-stopping-frpc-misreports-connection-failed-windows-kill-exit-code)
+15. [Ephemeral hints (e.g. "copied") — avoid timers / goroutines](#15-ephemeral-hints-eg-copied--avoid-timers--goroutines)
+16. [Build artifact runs missing language packs / themes](#16-build-artifact-runs-missing-language-packs--themes)
+17. [go:embed language-pack drift (embed vs source out of sync)](#17-goembed-language-pack-drift-embed-vs-source-out-of-sync)
+
+---
+
+## 1. Shirei window blank after hide/restore (content-hash render skip)
+
+**Symptom**
+Minimize to tray (actually `ShowWindow(SW_HIDE)`), then restore from tray (`SW_RESTORE`). The window
+stays blank for a long time; it only repaints after a long wait, or specifically when you "hover over a
+button" — which makes it snap to visible instantly.
+
+**Root cause (the key one)**
+Reading Shirei's source (v0.6.6, `win32backend_windows.go`): `produceFrame()` has a **content-hash skip
+optimization** — when `havePresented && content hash unchanged && size unchanged`, it sets
+`skipped=true` and skips the whole frame, never calling `renderAndPresent`.
+
+On restore the UI content is identical, so the hash still matches → skipped → blank. This matches the
+symptom exactly:
+
+- A plain mouse move only sets `dirty=true`, but `produceFrame` is still skipped because the hash
+  matches → no paint.
+- Only **hovering a button changes the UI hash** (the button highlight state changes) →
+  `skipped=false` → real repaint → looks like "moving over a button makes it snap visible".
+
+Two wrong early guesses (both wrong): ① the hwnd timer had stopped; ② the message loop was blocked by
+`GetMessage` and `InvalidateRect` couldn't get through. Actually `InvalidateRect` *does* trigger
+`WM_PAINT → onPaint → produceFrame`, but the hash hit still swallows the paint.
+
+**Fix**
+In `restoreMainWindow()`, after restoring the window, **send a `WM_SIZE`**:
+
+```go
+procShowWindow.Call(uintptr(mainHWND), swRestore)
+procSetForegroundWin.Call(uintptr(mainHWND))
+// Key: WM_SIZE makes Shirei set havePresented=false, defeating the hash-skip and forcing a full repaint
+procSendMessageW.Call(uintptr(mainHWND), wmSize, swRestore, 0)
+procInvalidateRect.Call(uintptr(mainHWND), 0, 0)
+```
+
+`WM_SIZE` is exactly the message Windows itself sends on "minimize → restore", so it's standard and
+harmless. The `wmSize` handler sets `havePresented=false` and `dirty=true`, so the hash-skip condition
+no longer holds and the frame is force-repainted.
+
+**Lesson**
+For any "refresh / force repaint a Shirei window" scenario, watch out for this content-hash skip.
+`RequestNextFrame()` / `InvalidateRect()` alone are not enough — they only guarantee `onPaint` is
+called, but `produceFrame` can still swallow the paint on a hash hit. To actually paint, either send
+`WM_SIZE` (sets `havePresented=false`) like here, or deliberately change the UI hash.
+
+---
+
+## 2. System tray: standalone host window CreateWindowExW fails (error 1400)
+
+**Symptom**
+During tray init the process died / no tray icon appeared, and it was unclear whether the app had even
+started the tray or had already exited.
+
+**Root cause**
+To receive tray callbacks (`Shell_NotifyIconW`'s `WM_APP+1` notification), we first created a standalone
+`HWND_MESSAGE` hidden host window (`CreateWindowExW(..., HWND_MESSAGE, ...)`). On this machine that call
+returned **error 1400 (ERROR_INVALID_WINDOW_HANDLE)**, aborting the whole tray init mid-way (a later
+`log.Fatal`/panic), so icon registration and subclassing never ran.
+
+**Fix**
+Drop the standalone host window entirely and use the **Shirei main window** directly as the notify
+window (`NOTIFYICONDATA.hWnd` points at the main window handle). The tray goroutine polls for the main
+window with `FindWindowW("shireiWindowClass", 0)`, then registers the icon and subclasses its `WndProc`.
+No self-created window is needed.
+
+**Lesson**
+Don't assume you can freely `CreateWindowExW` an `HWND_MESSAGE` window in every Windows environment.
+Prefer reusing an existing window handle (the Shirei main window) as the notification target.
+
+---
+
+## 3. GWLP_WNDPROC constant overflow
+
+**Symptom**
+`SetWindowLongPtrW(hwnd, GWLP_WNDPROC, ...)` with the literal `-4` (`GWL_WNDPROC`) errored with a
+uintptr overflow / negative value.
+
+**Root cause**
+On 64-bit-pointer platforms `GWLP_WNDPROC` is `-4`, but a Go literal `-4` converted straight to `uintptr`
+overflows.
+
+**Fix**
+Use the bit-complement form:
+
+```go
+const gwlpWndProc = ^uintptr(3) // equivalent to -4, but safe
+```
+
+**Lesson**
+Windows index-style constants (`GWLP_*` / `GWL_*`) written into `uintptr` should always be expressed as
+`^uintptr(n)` to represent the negative value without literal overflow.
+
+---
+
+## 4. Subclassing WndProc must run on the main thread
+
+**Symptom**
+Subclassing the main window from the tray goroutine via `SetWindowLongPtrW` + `syscall.NewCallback`
+behaved erratically or crashed.
+
+**Root cause**
+The Win32 window-procedure callback (`NewCallback`) and the main window's message loop are both bound to
+the thread that created the window (the main / UI thread). Changing `WndProc` from another goroutine, or
+using the callback as an ordinary goroutine function, breaks cross-thread window rules. `GetMessage`
+blocks on the main thread waiting for messages, so UI ops posted from a sub-thread aren't handled
+promptly.
+
+**Fix**
+Introduce a cross-thread command channel `trayCmdCh chan func()` (declared in the cross-platform file
+`tray_common.go`, so it compiles on every platform). The tray goroutine only pushes closures that must
+run on the main thread (`queueOnUI()`) — subclassing, frpc toggling — into the channel. `RootView`
+(Shirei's per-frame callback, running on the main thread) drains and executes them each frame.
+
+**Lesson**
+Win32 UI operations must return to the main thread. Don't touch windows directly from another goroutine;
+use a "channel + drained each frame by the main loop" pattern to dispatch tasks back to the UI thread.
+
+---
+
+## 5. Intercepting WM_CLOSE must still allow a real exit
+
+**Symptom**
+Wanted "close → minimize while running; Exit menu → really quit", but the Exit menu click wouldn't close
+the app.
+
+**Root cause**
+The subclassed `trayMainProc` intercepted `WM_CLOSE` and always did `SW_HIDE`, never handing the "exit"
+path back to the default window procedure (`DefWindowProc`), so `WM_CLOSE` never reached the logic that
+actually destroys the window.
+
+**Fix**
+Use a `trayExiting` flag to distinguish the two semantics:
+
+- `trayExiting == true` (triggered by the Exit menu): stop frpc, remove the tray icon, then **call the
+  original `origMainProc`** so `WM_CLOSE` flows normally to destruction.
+- Otherwise: intercept `WM_CLOSE` and switch to `SW_HIDE` (minimize to tray).
+
+**Lesson**
+Subclassing only "intercepts and rewrites". When you need to let something through, hand the message back
+to the original `WndProc`, or the default behavior (including exit) is lost.
+
+---
+
+## 6. Font picker list overflows with no scrollbar
+
+**Symptom**
+The "Font" popup lists many system fonts; the list overflowed the popup with no scrollbar.
+
+**Root cause**
+The list container originally used `NoClip()` (no clipping) and had no height constraint. In immediate-mode
+IMGUI a container won't auto-limit its own height to trigger internal scrolling. Adding `Grow(1)` only
+makes it grow, never shrink the overflow.
+
+**Fix**
+Switch the list container to `Clip()` (enable clipping) and add `MaxHeight(boxH-120)` to cap its height so
+it scrolls when overflowing. Also move the currently selected font to the top of the list and give the
+selected row a darker background for emphasis.
+
+**Lesson**
+Long scrollable lists in Shirei (immediate mode) must be explicitly `Clip()`-ed and height-capped, or
+they both overflow and lack a scrollbar.
+
+---
+
+## 7. settings.json path and window centering
+
+**Requirement**
+Persist user prefs (language, font) to `settings.json` next to the executable, and center the window on
+the primary monitor by default.
+
+**Pitfalls**
+- `os.UserConfigDir()` puts the config under the system user dir (e.g. `%AppData%`), not "beside the exe".
+- `app.CenterWindow()` must be called **before** `app.Run()` or it has no effect; Shirei handles
+  per-platform centering in its backend.
+
+**Fix**
+- `initPrefs()` uses `os.Executable()` to get the exe path and `filepath.Dir(exe)/settings.json` as the
+  config path (falls back to cwd when the exe can't be resolved). `settings.json` is excluded by
+  `.gitignore` and not committed.
+- In `main()`, call `app.CenterWindow()` after `SetupWindow(...)` and before `Run(...)`.
+
+---
+
+## 8. Window icon: .ico cannot be decoded by the std image package
+
+**Symptom**
+Trying to use a `.ico` for the title bar / taskbar icon failed because Go's standard `image` package
+can't decode `.ico`.
+
+**Root cause**
+The standard `image` package does not support `.ico` decoding.
+
+**Fix (two tracks)**
+- Window icon (title bar / taskbar / Alt-Tab): `go:embed icon/icon.png` inlines a PNG, then at runtime
+  `app.SetupIconBytes(iconPNG)` (must be before `Run`). Shirei decodes the PNG into an HICON.
+- EXE file icon (what you see in Explorer): use `icon_windows.rc` + `windres` to produce
+  `resource_windows.syso` embedding a multi-size `.ico`, effective only on Windows builds.
+
+**Lesson**
+Runtime window icon → embedding PNG; file icon → `.syso` resource. They serve different roles; don't
+conflate them.
+
+---
+
+## 9. Cross-platform file split compile pitfalls
+
+**Pitfall**
+Splitting platform-specific implementations with `//go:build windows` / `//go:build !windows` makes it
+easy to miss:
+
+- **Every symbol must exist on every platform.** E.g. `RootView` references `trayCmdCh`; if it were
+  declared only in `tray_windows.go`, non-Windows builds would fail to find the symbol. So the
+  cross-platform `trayCmdCh` lives in the tag-less `tray_common.go`.
+- **Build tags must be mutually exclusive and complete**, or some platform ends up with "zero
+  definitions" or "double definitions", both of which fail to compile.
+
+**Fix**
+Platform-specific implementations come in pairs: `locale_windows.go`/`locale_other.go`,
+`process_windows.go`/`process_other.go`, `tray_windows.go`/`tray_other.go` (tray_other is an empty
+implementation elsewhere, keeping the default close=exit). Cross-platform symbols go in tag-less files.
+
+---
+
+## 10. File dialog: sqweek/dialog pulls in cgo
+
+**Symptom**
+Previously, on macOS/Linux the "import/export config" file picker used `sqweek/dialog`, which pulled in
+a cgo dependency.
+
+**Pitfall**
+cgo breaks the "pure-Go single binary, zero dependencies, trivial cross-compile" goal — building the
+macOS/Linux version from Windows then requires the matching platform's C toolchain, or it fails.
+
+**Status / plan**
+Resolved. `sqweek/dialog` has been fully removed (gone from `go.mod`/`go.sum` and all imports). The
+"import/export config" picker is now a self-drawn pure-Go IMGUI implementation (`filepicker.go`), so
+Win/macOS/Linux all build as `CGO_ENABLED=0` single binaries with no cgo toolchain needed.
+
+**Lesson**
+When chasing "zero-dependency single binary", be wary of any third-party package that brings in cgo,
+especially for an edge interaction like picking a file.
+
+---
+
+## 11. Process management: never kill the user's own frpc
+
+**Symptom**
+While debugging the tray, an attempt to "clean up stuck frpc" killed *all* frpc processes on the machine,
+including the frpc the **user was actively using**, causing a service interruption.
+
+**Lesson**
+Only manage the frpc child process **this program spawned itself** via `os/exec`, stopping it by exact
+PID. **Never** use broad matches like `taskkill /im frpc.exe /f` to kill processes globally. Cleanup
+only targets orphan processes this program created, and only after confirming with the user.
+
+---
+
+## 12. Build flags and go.mod / go.sum
+
+**Build command (Windows, no console window)**
+
+```bash
+go build -ldflags="-s -w -H windowsgui" -o FrpGUI.exe ./cmd/frpguiapp
+```
+
+- `-H windowsgui`: produce a GUI-subsystem binary so no black console pops up (Windows only).
+- `-s -w`: strip the symbol table and debug info to shrink size.
+- Other platforms: `go build -o FrpGUI ./cmd/frpguiapp` (drop `-H windowsgui`).
+
+**What are go.mod and go.sum**
+- `go.mod`: **module identity + dependency version declarations.** Records the module path (e.g.
+  `FrpGUI`), the Go version, and direct/indirect dependencies with their semantic versions (e.g.
+  `go.hasen.dev/shirei v0.6.6`, `github.com/pelletier/go-toml/v2 v2.x`).
+- `go.sum`: **dependency hash fingerprints.** Records the cryptographic hash of each dependency module
+  (and its `go.mod`) to verify the downloaded dependency hasn't been tampered with and to guarantee
+  reproducible builds. It doesn't decide "which version", only ensures "the version you got is the one
+  locked originally".
+
+**Lesson**
+After changing dependencies run `go mod tidy` to sync both; commit `go.mod`/`go.sum` together.
+
+---
+
+## 13. Font / language hot-reload design
+
+**Font**
+- At runtime enumerate every system font dynamically via Shirei's `AllFontFaces()`, list them in a popup,
+  with a one-click "restore system default".
+- The selected font is moved to the top of the list and given a darker background for easy recall.
+
+**Language**
+- Language packs are drop-in: `lang/<code>.toml`. Adding a language is just dropping a toml (with a
+  `lang_name` key) — **no code change**; the language menu lists each pack by its own display name.
+- The default language is inferred from the OS locale (`detectOSLang`: checks `LC_ALL/LC_MESSAGES/LANG`
+  first, then Windows `GetUserPreferredUILanguages`), then `matchLang` matches against available packs,
+  falling back to `en` on failure.
+- All UI text goes through `T(key)` / `Tf(key, args...)`; a missing key returns `!key` so untranslated
+  keys surface during development.
+
+**Lesson**
+For "easily extensible" needs like multi-language / multi-font, a "data-driven + runtime enumeration"
+approach costs far less to maintain than hard-coded branches.
+
+---
+
+## 14. Stopping frpc misreports "connection failed" (Windows Kill exit code)
+
+**Symptom**
+On Windows, after clicking Stop, the status bar still showed "connection failed", as if the stop went wrong.
+
+**Root cause (the key one)**
+An intentional stop on Windows goes through `TerminateProcess` (Kill), so frpc exits with code 1; the old wait goroutine treated any non-nil `cmd.Wait()` as `conn_failed`. On Linux/macOS a SIGTERM exit is graceful (code 0). So a user-initiated stop was misclassified as a crash / connection failure.
+
+**Fix**
+Add a `stopping` flag to `FrpcManager`: `Stop()` sets it when a stop is in progress, `Start()` clears it. The pure `exitStatus(err, intentional)` returns `stopped` when `err == nil` OR `intentional`, otherwise `conn_failed`. The wait goroutine sets status from it, no longer misreporting an intentional stop as a failure.
+
+**Lesson**
+Cross-platform process management must distinguish an intentional stop from an abnormal exit: Windows' Kill exit code differs from a graceful exit — don't treat every non-zero exit as failure.
+
+---
+
+## 15. Ephemeral hints (e.g. "copied") — avoid timers / goroutines
+
+**Symptom**
+After copying logs, show a timestamped "copied" hint next to the Copy button that vanishes after 3s; repeated copies within 3s must refresh the hint (no stacking, no new timer).
+
+**Root cause (the key one)**
+IMGUI redraws every frame; a `time.AfterFunc` / separate goroutine to "auto-dismiss" fights the render loop for state, and repeated triggers spawn stacked timers that are hard to clean up.
+
+**Fix**
+Use the "render-loop expiry check" pattern: `setCopyHint()` only writes a `logCopyHint` string plus a `logCopyHintUntil` timestamp (main thread only, no lock). While rendering, if `time.Now().Before(until)` show it and call `RequestNextFrame()` that frame to keep refreshing; on expiry clear it that frame. Repeated copies just bump `until` — natural overwrite, no stacking.
+
+**Lesson**
+For ephemeral UI state under Shirei/IMGUI, prefer "record an expiry time + check per frame" over timers/goroutines: no race, and repeated triggers overwrite naturally.
+
+---
+
+## 16. Build artifact runs missing language packs / themes
+
+**Symptom**
+After `go run ./tools` outputs the binary to `build/windows-amd64/FrpGUI.exe`, running it from that folder shows missing languages (only the 3 built-in) and themes (only the 2 built-in) — like the assets weren't shipped.
+
+**Root cause (the key one)**
+The app resolves `lang/` and `theme/` relative to the executable (`langDirs()` / `themeDirs()` prefer `<exe_dir>/lang`, with cwd only as a dev fallback). The build script only emitted the binary and never carried the runtime assets along — the output dir had no `lang/`, `theme/`.
+
+**Fix**
+After compiling, `tools/build.go` calls `copyAsset()` to recursively copy `lang/`, `theme/`, and `frpc.example.toml` into the output dir (pure-Go `copyDir` / `copyFile`, no cgo). Now `build/<platform>-amd64/` ships complete assets and runs standalone.
+
+**Lesson**
+Any app that resolves resources relative to the executable must have its build step copy runtime assets into the artifact dir, or it loses resources when run from elsewhere.
+
+---
+
+## 17. go:embed language-pack drift (embed vs source out of sync)
+
+**Symptom**
+To keep the app usable after every `lang/*.toml` is deleted, zh-CN / zh-TW / en are baked in via `go:embed`; but editing text only under repo-root `lang/` didn't change the UI after a rebuild.
+
+**Root cause (the key one)**
+The embed reads toml from `cmd/frpguiapp/builtinlang/`, a snapshot separate from repo-root `lang/`; without an explicit sync, edits to the root copy never reach the binary.
+
+**Fix**
+`tools/build.go` gained `syncBuiltinLangs()`, which mirrors `lang/{en,zh-CN,zh-TW}.toml` into `builtinlang/` before `go build`. The rule: repo-root `lang/` is the single source of truth, the embed is just a compile-time snapshot — edit once, the build syncs automatically.
+
+**Lesson**
+When `go:embed`-ing a resource that also exists as a file, add a pre-build sync step from the canonical source, or you end up with two sources of truth and edits that silently don't take effect.
+
+---
+
+_Last updated: 2026-08-17_
