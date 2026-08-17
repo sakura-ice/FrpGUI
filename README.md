@@ -42,7 +42,7 @@
 
 ## 从源码构建
 
-需要 Go 1.21+（本项目以 Go 1.26.x 验证）。
+需要 Go 1.25 或更高（本项目以 Go 1.26.5 验证）。
 
 ```bash
 # 仓库根目录执行
@@ -166,7 +166,7 @@ FrpGUI/
 ├── cmd/frpguiapp/        # 程序入口与全部 GUI / 进程 / 配置 / 托盘 / 语言源码
 │   ├── main.go           # 入口：偏好、语言、配置加载、窗口/图标/托盘初始化
 │   ├── panels.go         # 主界面（RootView）与各面板、托盘命令消费
-│   ├── menu.go           # 顶部菜单（字体/语言/帮助）与字体弹窗
+│   ├── menu.go           # 顶部菜单（档案 / 主题 / 字体 / 语言 / 帮助）与字体弹窗
 │   ├── handlers.go       # 按钮回调（启动/停止/保存/导入导出）
 │   ├── config.go         # frpc.toml 读写
 │   ├── prefs.go          # settings.json 偏好持久化（含 log_level）
@@ -174,7 +174,7 @@ FrpGUI/
 │   ├── process*.go       # frpc 子进程管理（平台拆分）
 │   ├── locale_*.go       # OS 语言推断（平台拆分）
 │   ├── tray_*.go         # 系统托盘（Windows 实装 / 其它平台空实现）
-│   └── icon/             # 图标资源（PNG embed + Windows .syso）
+│   └── icon/             # 图标源资源（PNG / ICO embed）；Windows 编译资源为 cmd/frpguiapp/resource_windows.syso
 ├── lang/                 # 语言包（zh-CN.toml / en.toml …）
 ├── docs/                 # 踩坑记录与说明文档
 ├── frpc.example.toml     # 配置模板（可入库）

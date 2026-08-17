@@ -21,7 +21,7 @@ FrpGUI 是 **frpc（frp 内网穿透客户端）的图形前端**：本身不实
 | `profiles.go` | 多配置预设（档案）的增删改切 |
 | `prefs.go` | 偏好（`Lang`/`Font`/`ActiveProfile`）持久化 |
 | `lang.go` + `lang/*.toml` | 动态枚举的多语言包 |
-| `theme*.go` + `theme/*.toml` | 两层 Mode×Theme 主题与 HSL 语义角色派生 |
+| `theme*.go` + `theme/*.toml` | 单一「主题」维度（每主题自带明暗意图）与 HSL 语义角色派生 |
 | `process.go` | frpc 子进程管理（启动/停止/日志泵），goroutine 经 `recoverPanic` 包裹 |
 | `netcheck.go` | 后台连通性/延迟测试，经 `getConfig()` 取快照避免竞态 |
 | `integrity.go` | frpc 二进制 SHA256 完整性校验 |
@@ -32,7 +32,7 @@ FrpGUI 是 **frpc（frp 内网穿透客户端）的图形前端**：本身不实
 | `filepicker.go` | 自绘 IMGUI 文件选择器（import/export/diag 三类） |
 | `tools/build.go` `tools/sbom.go` | 跨平台构建脚本 + SBOM 生成（独立 `tools` 包） |
 
-根目录仅保留 `go.mod`/`go.sum`、`lang/`、`theme/`、`frp_*`（frpc 二进制）、文档；构建产物 `FrpGUI(.exe)` 被 `.gitignore` 排除。
+源码全部 `package main`，集中在 `cmd/frpguiapp/`；`tools/` 存放跨平台构建与 SBOM 脚本；根目录运行时相关资产为 `lang/`、`theme/`、`frpc.example.toml`；构建产物 `FrpGUI(.exe)` 被 `.gitignore` 排除（frpc 二进制由部署侧随附，不入库）。
 
 ## 3. 并发安全契约（最重要）
 
@@ -62,7 +62,7 @@ FrpGUI 是 **frpc（frp 内网穿透客户端）的图形前端**：本身不实
 
 ## 6. 主题机制
 
-- 两层 `Mode × Theme`：`Mode` 为 light/dark（决定文本/背景明暗），`Theme` 为具体配色（`minimal`/`dark` 硬编码保底 + `theme/*.toml` 扩展）。
+- **单一「主题」维度（不再单独区分模式）**：每个主题自带明暗意图——`minimal`/blue/green/pink/orange/coffee/mint 共 7 套浅色主题（马卡龙淡色背景 + 黑字），`dark` 为唯一中性灰深色主题（低亮度背景 + 白字）；彩色主题只提供浅色（深色下观感差，故不提供），独立的 `dark` 满足暗色需求。`minimal`/`dark` 硬编码保底始终可用，`theme/*.toml` 扩展彩色浅色主题（放文件即生效）。
 - 角色由 `HSL`（经 Shirei `BackgroundVec`）按 `hue`/`sat` 自动派生 25 个语义 UI 角色，无需逐字段手写；目标视觉为马卡龙浅彩风格。
 
 ## 7. 韧性 / 可观测
