@@ -84,9 +84,12 @@ sbom:
 	$(GO) run ./tools sbom sbom.json
 
 # supply-chain: 构建 + SBOM + 校验和（本地复核 CI 的供应链步骤）。
+# 校验和由 tools/build.go 在「打包时」一并生成（build/checksums.sha256，含 sbom.json），
+# 此处在 SBOM 生成后调用 `go run ./tools sha256` 重算，确保 sbom.json 也纳入校验和。
 # supply-chain: build + SBOM + checksums (reproduce CI's supply-chain step locally).
+# Checksums are emitted by tools/build.go alongside the build (build/checksums.sha256, incl.
+# sbom.json); this target re-runs it after SBOM so sbom.json is also covered.
 .PHONY: supply-chain
 supply-chain: build-all sbom
-	@echo ">> checksum artifacts"
-	@sha256sum build/linux-amd64/FrpGUI build/windows-amd64/FrpGUI.exe sbom.json > checksums.sha256 2>/dev/null || true
-	@echo "checksums -> checksums.sha256"
+	@echo ">> regenerate checksums (incl. sbom.json)"
+	@$(GO) run ./tools sha256

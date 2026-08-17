@@ -98,13 +98,13 @@ jobs:
           name: govulncheck-report
           path: govulncheck.txt
 
-  # 供应链透明度：生成 SBOM 并对构建产物计算校验和（信息性，上传为产物）。
-  # 真实签名（Windows Authenticode / macOS 公证 / Linux GPG）需要证书/账号等外部密钥，
-  # 本仓库不内置，仅在 CI secrets 就绪时启用下方「签名」注释步骤。
-  # Supply-chain transparency: generate an SBOM and checksum the build artifacts (informational,
-  # uploaded as artifacts). Real signing (Authenticode / notarization / GPG) needs external
-  # certs/accounts this repo doesn't hold; enable the commented "signing" steps once CI secrets
-  # are configured.
+  # 供应链透明度 + 代码签名：生成 SBOM、对构建产物计算校验和、并按需对 Windows/Linux 签名。
+  # macOS 不在本作业范围（需 cgo + Mac 真机，见 build job 的 darwin 矩阵）。校验和由
+  # tools/build.go 在「打包时」一并生成（build/checksums.sha256）；签名（需对应 CI secret）
+  # 会改变二进制哈希，故签名后再次调用 `go run ./tools sha256` 重算，确保校验和始终最新。
+  # Supply-chain transparency + code signing: SBOM, checksums, and opt-in Windows/Linux signing.
+  # macOS is out of scope here (needs cgo + a real Mac). Checksums are emitted by tools/build.go
+  # alongside the build; after signing (which changes hashes) we re-run `go run ./tools sha256`.
   supply-chain:
     needs: build
     runs-on: ubuntu-latest
@@ -120,19 +120,39 @@ jobs:
           go run ./tools windows
       - name: Generate SBOM
         run: go run ./tools sbom sbom.json
-      - name: Checksum artifacts
-        run: sha256sum build/linux-amd64/FrpGUI build/windows-amd64/FrpGUI.exe sbom.json > checksums.sha256
+      # Windows Authenticode（条件启用：配置 secrets.CODESIGN_P12 + CODESIGN_P12_PASS 后生效）。
+      # 用 osslsigncode（ubuntu 即可，无需 Windows 机）；未配置证书时自动跳过，不阻断流水线。
+      # Windows Authenticode (opt-in via secrets.CODESIGN_P12 + CODESIGN_P12_PASS). Uses
+      # osslsigncode (works on ubuntu, no Windows runner); skipped automatically when the cert is absent.
+      - name: Sign Windows (Authenticode)
+        if: ${{ secrets.CODESIGN_P12 != '' }}
+        run: |
+          sudo apt-get update && sudo apt-get install -y osslsigncode
+          echo "${{ secrets.CODESIGN_P12 }}" | base64 -d > /tmp/cert.pfx
+          osslsigncode sign -pkcs12 /tmp/cert.pfx -pass "${{ secrets.CODESIGN_P12_PASS }}" \
+            -t http://timestamp.digicert.com \
+            -in build/windows-amd64/FrpGUI.exe -out /tmp/FrpGUI-signed.exe
+          mv /tmp/FrpGUI-signed.exe build/windows-amd64/FrpGUI.exe
+      # Linux GPG（条件启用：配置 secrets.GPG_PRIVATE_KEY 后生效）。
+      # Linux GPG (opt-in via secret GPG_PRIVATE_KEY).
+      - name: Sign Linux (GPG)
+        if: ${{ secrets.GPG_PRIVATE_KEY != '' }}
+        run: |
+          echo "${{ secrets.GPG_PRIVATE_KEY }}" | base64 -d | gpg --batch --import
+          gpg --batch --yes --detach-sign --armor \
+            -o build/linux-amd64/FrpGUI.asc build/linux-amd64/FrpGUI
+      # 签名会改变二进制哈希，重算校验和（覆盖 build/checksums.sha256，含 sbom.json）。
+      # Signing changes the binary hashes; recompute checksums (overwrites build/checksums.sha256, includes sbom.json).
+      - name: Regenerate checksums (post-sign)
+        run: go run ./tools sha256
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
           name: frpgui-release-artifacts
+          if-no-files-found: ignore
           path: |
             build/linux-amd64/FrpGUI
+            build/linux-amd64/FrpGUI.asc
             build/windows-amd64/FrpGUI.exe
             sbom.json
-            checksums.sha256
-      # 真实签名（启用前需配置对应 CI secret）：
-      # Real signing (requires the corresponding CI secret before enabling):
-      # - Windows Authenticode: osslsigncode 配合 ${{ secrets.CODESIGN_P12 }} + 密码
-      # - macOS 公证: notarytool 配合 ${{ secrets.APPLE_ID }}/APPLE_PASSWORD/APPLE_TEAM_ID
-      # - Linux GPG: gpg --detach-sign 配合 ${{ secrets.GPG_PRIVATE_KEY }}
+            build/checksums.sha256

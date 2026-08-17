@@ -8,6 +8,7 @@
 //	go run ./tools windows         # 交叉构建 Windows (FrpGUI.exe)
 //	go run ./tools linux           # 交叉构建 Linux
 //	go run ./tools darwin          # 交叉构建 macOS
+//	go run ./tools sha256          # 仅重算 build/checksums.sha256（签名后调用）
 //
 // 除 macOS（cocoabackend 经 AppKit 走 cgo，须 CGO_ENABLED=1）外，其余目标 CGO_ENABLED=0
 // （自绘文件选择器已取代 sqweek/dialog，无 cgo 依赖），Windows 额外加 -H windowsgui（隐藏控制台窗口）。
@@ -15,19 +16,25 @@
 // cgo); macOS needs CGO_ENABLED=1 (cocoabackend uses AppKit via cgo), and Windows additionally gets
 // -H windowsgui (hide the console window).
 //
-// 构建产物统一输出到 build/<goos>-<goarch>/ 子目录（按平台区分），该目录已被 .gitignore
-// 的 build/ 规则忽略，不会误提交、也不会污染仓库根目录。
-// All artifacts go to build/<goos>-<goarch>/ (grouped by platform); build/ is gitignored, so
-// nothing pollutes the repo root or gets committed by accident.
+// 每次构建（含资产复制）完成后，构建脚本会顺手写出 build/checksums.sha256（覆盖所有已构建的
+// FrpGUI / FrpGUI.exe 产物，以及仓库根的 sbom.json），使校验和在「打包时」一并产出，无需另行
+// 手动计算。CI 在签名（会改变二进制哈希）后再次调用 `go run ./tools sha256` 重算。
+// After every build (assets included) this script also writes build/checksums.sha256 covering all
+// built FrpGUI / FrpGUI.exe artifacts plus the repo-root sbom.json, so the SHA lands with the build
+// artifacts — no separate manual step. CI re-runs `go run ./tools sha256` after signing (which
+// changes the binary hashes).
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 // cgoForTarget 返回该目标系统的 CGO_ENABLED 取值。
@@ -139,6 +146,76 @@ func syncBuiltinLangs() {
 	fmt.Println("同步内嵌语言包 / synced builtin langs: en, zh-CN, zh-TW")
 }
 
+// sha256File 返回单文件的 SHA-256 十六进制串。
+// sha256File returns the hex SHA-256 of a single file.
+func sha256File(p string) (string, error) {
+	f, err := os.Open(p)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// writeChecksums 计算 build/ 下所有 FrpGUI / FrpGUI.exe 产物（及仓库根 sbom.json，若存在）
+// 的 SHA-256，写入 build/checksums.sha256。供「打包时一并生成校验和」以及 CI 签名后重算使用。
+// 条目均相对于仓库根（build/<平台>-amd64/FrpGUI、sbom.json），与 sha256sum 默认格式一致。
+// writeChecksums computes SHA-256 of every FrpGUI / FrpGUI.exe artifact under build/ (and the
+// repo-root sbom.json if present), writing build/checksums.sha256. Used both for "emit checksums
+// alongside the build" and to re-compute after CI signing changes the binaries. Entries are
+// repo-root-relative (build/<platform>-amd64/FrpGUI, sbom.json), matching sha256sum's format.
+func writeChecksums() {
+	const buildRoot = "build"
+	de, err := os.ReadDir(buildRoot)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "未找到 build/ 目录，跳过校验和 / no build dir, skip checksums: %v\n", err)
+		return
+	}
+	type art struct{ abs, rel string }
+	var files []art
+	for _, d := range de {
+		if !d.IsDir() {
+			continue
+		}
+		dir := filepath.Join(buildRoot, d.Name())
+		for _, name := range []string{"FrpGUI", "FrpGUI.exe"} {
+			p := filepath.Join(dir, name)
+			if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
+				rel, _ := filepath.Rel(".", p)
+				files = append(files, art{p, rel})
+			}
+		}
+	}
+	// 若存在仓库根的 sbom.json（SBOM 步骤已生成），一并纳入校验和。
+	// Include the repo-root sbom.json if the SBOM step already produced it.
+	if fi, err := os.Stat("sbom.json"); err == nil && !fi.IsDir() {
+		files = append(files, art{"sbom.json", "sbom.json"})
+	}
+	if len(files) == 0 {
+		fmt.Println("无构建产物，跳过校验和 / no artifacts, skip checksums")
+		return
+	}
+	var sb strings.Builder
+	for _, f := range files {
+		h, err := sha256File(f.abs)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "校验和计算失败 / checksum failed: %s: %v\n", f.abs, err)
+			os.Exit(1)
+		}
+		fmt.Fprintf(&sb, "%s  %s\n", h, f.rel)
+	}
+	out := filepath.Join(buildRoot, "checksums.sha256")
+	if err := os.WriteFile(out, []byte(sb.String()), 0o644); err != nil {
+		fmt.Fprintf(os.Stderr, "写入校验和失败 / write checksums failed: %v\n", err)
+		os.Exit(1)
+	}
+	fmt.Printf("已生成校验和 / checksums: %s (%d 个产物)\n", out, len(files))
+}
+
 func main() {
 	target := ""
 	if len(os.Args) > 1 {
@@ -155,6 +232,13 @@ func main() {
 			fmt.Fprintf(os.Stderr, "SBOM 生成失败 / SBOM failed: %v\n", err)
 			os.Exit(1)
 		}
+		return
+	}
+	// sha256 / checksum 子命令：仅重算 build/checksums.sha256（CI 签名后调用），不触发构建。
+	// The sha256 / checksum subcommand only re-emits build/checksums.sha256 (used after CI
+	// signing); it does not trigger a build.
+	if target == "sha256" || target == "checksum" {
+		writeChecksums()
 		return
 	}
 	goos := target
@@ -233,4 +317,9 @@ func main() {
 	for _, asset := range []string{"lang", "theme", "frpc.example.toml"} {
 		copyAsset(asset, outDir)
 	}
+
+	// 打包时一并生成校验和（build/checksums.sha256），使 sha 随构建产物产出，无需另行手动计算。
+	// Emit checksums alongside the build artifacts (build/checksums.sha256) so the SHA lands with
+	// the build — no separate manual step needed.
+	writeChecksums()
 }
