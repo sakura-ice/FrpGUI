@@ -166,7 +166,11 @@ func inputBox(buf *string, w float32, grow bool) {
 		if IsHovered() {
 			ModAttrs(BorderWidth(2), BorderColorVec(Th.FieldHoverBorder)) // 悬停外圈边框 / hover: outer ring
 		}
+		before := *buf
 		st := ProcessTextInput(buf, inCfg)
+		if *buf != before {
+			noteCfgEdit() // 输入框内容变化即标记配置可能改动 / a text change marks the config dirty
+		}
 		if st.HasFocus {
 			ModAttrs(BorderColorVec(Th.FieldHoverBorder))
 		}
@@ -192,6 +196,7 @@ func checkBox(label string, checked *bool) {
 			}
 			if st.Clicked {
 				*checked = !*checked
+				noteCfgEdit() // 勾选变化即标记配置可能改动 / a toggle marks the config dirty
 				RequestNextFrame()
 			}
 			if *checked {
@@ -226,6 +231,7 @@ func optionRow(label string, options []string, sel *string) {
 				Label(o, TextColorVec(Th.ButtonText), FontSize(12))
 				if st.Clicked {
 					*sel = o
+					noteCfgEdit() // 选项变化即标记配置可能改动 / a selection marks the config dirty
 					RequestNextFrame()
 				}
 			})

@@ -24,12 +24,13 @@ var netMu sync.Mutex
 // triggerConnectivity tests TCP connectivity to the server in the background and stores
 // the result in appState.netTest.
 func triggerConnectivity() {
-	// 用原子 CAS 作为「正在测试」守卫：连通性与延迟几乎同时触发时，只有一个能成功置位，
-	// 杜绝两者双双通过守卫并发执行（原 bool 标志在 netMu 外读写，存在数据竞争）。
-	// Atomic CAS as the in-progress guard: when connectivity and latency fire nearly together,
-	// only one wins the set, so both can't pass the guard and run concurrently (the old bool
-	// flag was read/written outside netMu — a data race).
-	if !appState.netTest.testing.CompareAndSwap(false, true) {
+	// 用原子 CAS 作为「连通性测试进行中」守卫：同一测试并发触发时只有一个能通过置位，
+	// 而连通性与延迟测试各有独立标志，故两者可同时进行（旧的单一 testing 标志会让一种
+	// 测试在另一种运行时被静默吞掉）。
+	// Atomic CAS as the connectivity in-progress guard: concurrent connectivity triggers let
+	// only one pass; connectivity and latency have separate flags, so both can run at once
+	// (the old single "testing" flag silently swallowed one while the other was running).
+	if !appState.netTest.testingConn.CompareAndSwap(false, true) {
 		return
 	}
 	// 在启动 goroutine 前于主线程拷贝地址，避免在后台 goroutine 里读 appState.cfg
@@ -55,7 +56,7 @@ func triggerConnectivity() {
 			appState.netTest.connResult = T("log_connectivity_ok")
 		}
 		netMu.Unlock()
-		appState.netTest.testing.Store(false)
+		appState.netTest.testingConn.Store(false)
 		RequestNextFrame()
 	}(addr)
 }
@@ -64,7 +65,10 @@ func triggerConnectivity() {
 // triggerLatency measures average RTT over several TCP connects in the background and
 // stores the result in appState.netTest.
 func triggerLatency() {
-	if !appState.netTest.testing.CompareAndSwap(false, true) {
+	// 使用独立的「延迟测试进行中」标志，与连通性测试互不阻塞（见 triggerConnectivity）。
+	// Uses its own latency in-progress flag, independent of the connectivity test (see
+	// triggerConnectivity), so the two tests can run concurrently.
+	if !appState.netTest.testingLatency.CompareAndSwap(false, true) {
 		return
 	}
 	// 与 triggerConnectivity 同理：主线程经 getConfig() 取快照地址，后台只读副本。
@@ -103,7 +107,7 @@ func triggerLatency() {
 			appState.netTest.latencyTxt = Tf("log_latency_ok", avg)
 		}
 		netMu.Unlock()
-		appState.netTest.testing.Store(false)
+		appState.netTest.testingLatency.Store(false)
 		RequestNextFrame()
 	}(addr)
 }

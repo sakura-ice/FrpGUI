@@ -164,6 +164,32 @@ func ListProfiles() []string {
 	return out
 }
 
+// profilesCache 缓存预设列表，避免工具页（与菜单）每帧 os.ReadDir profiles/（约 60 次/秒）。
+// 所有读写都在 GUI 主线程（渲染与按钮回调），无需加锁。
+// profilesCache caches the profile list so ToolsPanel (and the menu) don't os.ReadDir profiles/
+// every frame (~60×/s). All access runs on the GUI main thread (render + button callbacks), so
+// no lock is needed.
+var (
+	profilesCache      []string
+	profilesCacheValid bool
+)
+
+// ListProfilesCached 返回缓存的预设列表，仅在失效或首次时读盘。
+// ListProfilesCached returns the cached profile list, reading the disk only when invalidated or
+// on first call.
+func ListProfilesCached() []string {
+	if !profilesCacheValid {
+		profilesCache = ListProfiles()
+		profilesCacheValid = true
+	}
+	return profilesCache
+}
+
+// InvalidateProfilesCache 在预设新增/删除/重命名后使缓存失效，下次渲染重新读盘。
+// InvalidateProfilesCache invalidates the cache after a profile is created/deleted/renamed, so
+// the next render re-reads the disk.
+func InvalidateProfilesCache() { profilesCacheValid = false }
+
 // SwitchProfile 切换到指定预设：停 frpc、保存当前、载入目标、重置编辑态与端口缓冲。
 // SwitchProfile switches to the named profile: stops frpc, saves current, loads target,
 // and resets edit/port state.
@@ -236,6 +262,7 @@ func NewProfile(name string) {
 	ensureProfileFile(name)
 	pushAppLog(Tf("log_profile_created", name))
 	SwitchProfile(name)
+	InvalidateProfilesCache() // 新增预设后使列表缓存失效 / invalidate the list cache after creating a profile
 }
 
 // DeleteProfile 删除预设；仅剩一个时拒绝删除。若删除的是当前激活预设，先切到另一个。
@@ -277,6 +304,7 @@ func DeleteProfile(name string) {
 		return
 	}
 	pushAppLog(Tf("log_profile_deleted", name))
+	InvalidateProfilesCache() // 删除预设后使列表缓存失效 / invalidate the list cache after deleting a profile
 }
 
 // RenameProfile 重命名预设：仅改文件名，内容随文件移动；激活预设同步更新 configPath。
@@ -303,4 +331,5 @@ func RenameProfile(oldName, newName string) {
 		persistPrefs()
 	}
 	pushAppLog(Tf("log_profile_renamed", oldName, newName))
+	InvalidateProfilesCache() // 重命名预设后使列表缓存失效 / invalidate the list cache after renaming a profile
 }

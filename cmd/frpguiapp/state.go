@@ -42,10 +42,16 @@ import (
 var cfgMu sync.RWMutex
 
 // getConfig 返回当前配置的快照副本（值拷贝）。供后台 goroutine 与需要脱离主线程读配置的场景
-// 安全使用；调用方拿到的是独立副本，对其修改不影响 appState.cfg。
-// getConfig returns a snapshot copy of the current config (by value). Safe for background
-// goroutines and any off-main-thread read; the caller owns an independent copy whose mutations
-// don't affect appState.cfg.
+// 安全使用。
+// 注意：Config 是值拷贝，但其中的切片/映射字段（Proxies、Proxy.PluginParams、Metadatas 等）
+// 仍以引用共享底层数组/字典——因此调用方「切勿」改写这些切片/映射元素或按键增删，否则会改动
+// appState.cfg 本体。标量字段（端口、开关等）是独立副本，可安全读取。
+// getConfig returns a snapshot copy of the current config (by value), safe for background
+// goroutines and off-main-thread reads.
+// IMPORTANT: Config is copied by value, but its slice/map fields (Proxies, Proxy.PluginParams,
+// Metadatas, …) still share the underlying array/dict by reference — so the caller MUST NOT
+// mutate those slice elements or add/remove map keys, or it will alter appState.cfg itself.
+// Scalar fields (ports, flags, …) are independent copies and safe to read.
 func getConfig() Config {
 	cfgMu.RLock()
 	defer cfgMu.RUnlock()
@@ -61,6 +67,7 @@ func putConfig(c Config) {
 	cfgMu.Lock()
 	appState.cfg = c
 	cfgMu.Unlock()
+	cfgDirty = true // 整份替换视为改动，触发自动保存检查（markCfgClean 会随后清掉） / whole replace = changed; markCfgClean clears it
 }
 
 // appState 保存跨帧的应用状态。
@@ -96,10 +103,16 @@ var appState = struct {
 // netTestState 保存连通性/延迟测试的最新结果与进行中标记。
 // netTestState holds the latest connectivity/latency test result and an in-progress flag.
 type netTestState struct {
-	testing    atomic.Bool // 是否正在测试（原子 CAS 守卫，避免连通/延迟并发触发双双通过） / in progress (atomic CAS guard prevents both connectivity+latency triggers passing)
-	connResult string      // 连通性测试结论文案 / connectivity verdict text
-	latencyMs  float64     // 延迟测试结果（毫秒） / latency result in milliseconds
-	latencyTxt string      // 延迟测试结论文案 / latency verdict text
+	// testingConn / testingLatency 分别是连通性与延迟测试的「进行中」原子 CAS 守卫，
+	// 各自独立，使两类测试可同时进行（旧的单一 testing 标志会让一种测试静默吞掉另一种）。
+	// testingConn / testingLatency are the in-progress CAS guards for the connectivity and
+	// latency tests respectively; they are independent, so both tests can run at once (the
+	// old single "testing" flag silently swallowed one test while the other was running).
+	testingConn    atomic.Bool
+	testingLatency atomic.Bool
+	connResult     string  // 连通性测试结论文案 / connectivity verdict text
+	latencyMs      float64 // 延迟测试结果（毫秒） / latency result in milliseconds
+	latencyTxt     string  // 延迟测试结论文案 / latency verdict text
 }
 
 // formWidth 为当前标签页内容区表单的可用宽度（每帧由 RootView 按窗口宽度钳制）。
@@ -121,6 +134,21 @@ var frpc = newFrpcManager()
 // frpc.appendLog (background goroutine) append, and LogPanel/copyLogSelection/clearLog read
 // it concurrently, so locking is required.
 var logMu sync.Mutex
+
+// logGenCounter 是「日志代次」：每次追加日志（pushAppLog / FrpcManager.appendLog）自增，
+// 供 LogPanel 判断快照是否过期（仅在代次变化时才重建快照，避免每帧拷贝整段缓冲）。
+// logGenCounter is the log generation, bumped on every append (pushAppLog / FrpcManager.appendLog),
+// so LogPanel can tell whether its snapshot is stale (rebuild only when the generation changes,
+// avoiding a per-frame copy of the whole buffer).
+var logGenCounter uint64
+
+// logGen 返回当前日志代次（在 logMu 保护下读取）。
+// logGen returns the current log generation (read under logMu).
+func logGen() uint64 {
+	logMu.Lock()
+	defer logMu.Unlock()
+	return logGenCounter
+}
 
 // bumpLog 请求一次日志重绘（线程安全：Shirei 的 RequestNextFrame 为原子操作）。
 // 由后台 goroutine 调用也能安全触发即时模式重绘，使 frpc 日志实时显示。
@@ -318,11 +346,21 @@ func scanFontFamilies() {
 // to click "Rescan Fonts". It polls AllFontFaces()'s entry count: the scan publishes in batches
 // of 32 with sub-ms gaps, so 3 consecutive unchanged reads (~600ms) means it's done — then rescan
 // and return. A 12s hard cap covers very slow machines.
+// appQuitting 标记程序正在退出。各后台 goroutine（如字体扫描轮询）应在退出后停止触发
+// 重绘，避免对已销毁的窗口调用 RequestNextFrame。
+// appQuitting marks that the app is shutting down; background goroutines (e.g. the font-scan
+// poller) should stop requesting redraws once it's set, to avoid RequestNextFrame on a torn-down
+// window.
+var appQuitting atomic.Bool
+
 func waitForBackgroundFontScanAndRescan() {
 	go func() {
 		prev, stable := -1, 0
 		deadline := time.Now().Add(12 * time.Second)
 		for {
+			if appQuitting.Load() {
+				return // 已退出：不再触发重绘 / quitting: don't redraw a torn-down window
+			}
 			n := len(AllFontFaces())
 			if n == prev {
 				stable++
@@ -331,6 +369,9 @@ func waitForBackgroundFontScanAndRescan() {
 			}
 			if stable >= 3 || time.Now().After(deadline) {
 				scanFontFamilies() // 内部走 WLock，与 UI 线程「刷新」互斥 / WLock-guarded vs UI rescan
+				if appQuitting.Load() {
+					return // 重扫完成但已退出，放弃重绘 / rescanned but quitting — skip the redraw
+				}
 				RequestNextFrame() // 已打开的字体弹窗可即时刷新列表 / refresh any open picker
 				return
 			}
@@ -610,6 +651,7 @@ func pushAppLog(line string) {
 	if len(appState.logLines) > 1000 {
 		appState.logLines = appState.logLines[len(appState.logLines)-1000:]
 	}
+	logGenCounter++ // 日志代次自增，供 LogPanel 判断快照是否过期 / bump log generation for LogPanel staleness check
 	logMu.Unlock()
 	bumpLog()        // 请求日志重绘 / request a log redraw
 	logAppInfo(line) // 文件日志保留完整日期时间戳 / file log keeps the full date-time stamp

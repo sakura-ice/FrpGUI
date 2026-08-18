@@ -266,14 +266,14 @@ func (m *FrpcManager) appendLog(line string) {
 	if len(appState.logLines) > 1000 {
 		appState.logLines = appState.logLines[len(appState.logLines)-1000:]
 	}
+	logGenCounter++ // 日志代次自增，供 LogPanel 判断快照是否过期 / bump log generation for LogPanel staleness check
 	logMu.Unlock()
-	bumpLog()
 	// 同时落入 frpc 文件日志（始终记录，不受程序日志级别过滤影响）。
 	// Also persist to the frpc file log (always recorded, independent of the app's level filter).
 	if frpcFileLog != nil {
 		frpcFileLog.Record(line) // 原始行（含完整日期） / raw line (full date)
 	}
-	shirei.RequestNextFrame()
+	shirei.RequestNextFrame() // bumpLog() 已等同于此处调用，去重只保留一次 / bumpLog() duplicated this call; keep only one
 }
 
 // ansiEscapeRE 匹配 ANSI 转义序列（如 frpc 输出中的颜色码 \x1b[1;34m…\x1b[0m）。

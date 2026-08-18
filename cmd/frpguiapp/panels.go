@@ -454,6 +454,32 @@ func profileActionRow(labelKey, btnKey string, buf *string, onClick func()) {
 	})
 }
 
+// autostartCache 缓存开机自启状态，避免工具页每帧读注册表/.desktop/plist（约 60 次/秒）。
+// 仅在启停自启后失效，下次渲染重新读真实源；外部（如用户手动改注册表）的变更需点一次启停才刷新。
+// autostartCache caches the autostart state so ToolsPanel doesn't read the registry/.desktop/
+// plist every frame (~60×/s). It's invalidated only after an enable/disable toggle, so the next
+// render re-reads the real source; an external change (e.g. the user edits the registry) refreshes
+// on the next toggle.
+var (
+	autostartCache      bool
+	autostartCacheValid bool
+)
+
+// isAutostartEnabledCached 返回缓存的自启状态，仅在失效或首次时读真实源。
+// isAutostartEnabledCached returns the cached autostart state, reading the real source only when
+// invalidated or on first call.
+func isAutostartEnabledCached() bool {
+	if !autostartCacheValid {
+		autostartCache = isAutostartEnabled()
+		autostartCacheValid = true
+	}
+	return autostartCache
+}
+
+// invalidateAutostartCache 在启停自启后使缓存失效。
+// invalidateAutostartCache invalidates the autostart cache after a toggle.
+func invalidateAutostartCache() { autostartCacheValid = false }
+
 func ToolsPanel() {
 	// 整页单一卡片（PanelBg），与「服务端」「代理」页同一风格；各组用加粗小标题区分，
 	// 不再用内嵌子卡片（RowBgA 浅色块），避免与其它页面风格脱节。
@@ -487,7 +513,7 @@ func ToolsPanel() {
 					// Profile switch: one button per profile; the current one is highlighted with the
 					// accent; laid out horizontally and wrapped.
 					Container(Attrs(Row, Expand, CrossMid, Gap(6), Wrap), func() {
-						for _, name := range ListProfiles() {
+						for _, name := range ListProfilesCached() {
 							n := name
 							cur := n == activeProfile
 							Container(Attrs(Row, CrossMid, Pad2(4, 10), Corners(4), NoClip,
@@ -523,7 +549,7 @@ func ToolsPanel() {
 					// 连通性测试：按钮单独一行，结果显示在按钮右侧。
 					// Connectivity: button on its own row, result shown to its right.
 					Container(Attrs(Row, CrossMid, Gap(8), Expand), func() {
-						if btn(T("tool_connectivity_test")) && !appState.netTest.testing.Load() {
+						if btn(T("tool_connectivity_test")) && !appState.netTest.testingConn.Load() {
 							triggerConnectivity()
 						}
 						if r := netConnResult(); r != "" {
@@ -533,7 +559,7 @@ func ToolsPanel() {
 					// 延迟测试：按钮单独一行，结果显示在按钮右侧。
 					// Latency: button on its own row, result shown to its right.
 					Container(Attrs(Row, CrossMid, Gap(8), Expand), func() {
-						if btn(T("tool_latency_test")) && !appState.netTest.testing.Load() {
+						if btn(T("tool_latency_test")) && !appState.netTest.testingLatency.Load() {
 							triggerLatency()
 						}
 						if r := netLatencyTxt(); r != "" {
@@ -547,7 +573,7 @@ func ToolsPanel() {
 			Container(Attrs(Expand, Gap(8)), func() {
 				Label(T("tool_autostart"), FontWeight(WeightBold))
 				Container(Attrs(Gap(8), Expand), func() {
-					enabled := isAutostartEnabled()
+					enabled := isAutostartEnabledCached()
 					Label(Tf("tool_autostart_status", boolText(enabled)), TextColorVec(Th.TextSecondary))
 					Container(Attrs(Row, CrossMid, Gap(8)), func() {
 						if btn(T("tool_autostart_on")) {
@@ -555,6 +581,7 @@ func ToolsPanel() {
 								pushAppLogErr(Tf("log_autostart_fail", err.Error()))
 							} else {
 								pushAppLog(T("log_autostart_on"))
+								invalidateAutostartCache() // 启停后使自启状态缓存失效 / invalidate the cache after toggling
 							}
 						}
 						if btn(T("tool_autostart_off")) {
@@ -562,6 +589,7 @@ func ToolsPanel() {
 								pushAppLogErr(Tf("log_autostart_fail", err.Error()))
 							} else {
 								pushAppLog(T("log_autostart_off"))
+								invalidateAutostartCache() // 启停后使自启状态缓存失效 / invalidate the cache after toggling
 							}
 						}
 					})
@@ -639,10 +667,26 @@ func boolText(b bool) string {
 
 // LogPanel 运行日志区：只读逐行显示，可滚动、可选中复制。
 // LogPanel: runtime log area — read-only per-line display, scrollable, selectable + copy.
+// logPanelSnap / logPanelGen 缓存日志快照，仅在日志代次变化（有新日志追加）时重建，
+// 避免每帧拷贝 1000 条字符串（约 8KB/帧分配）。
+// logPanelSnap / logPanelGen cache the rendered log snapshot, rebuilding it only when the log
+// generation changes (new lines appended), so we don't copy 1000 strings (~8KB) every frame.
+var (
+	logPanelSnap []string
+	logPanelGen  uint64 = ^uint64(0) // 初值取最大值，强制首帧拷贝 / max so the first frame always copies
+)
+
 func LogPanel() {
+	// 仅在日志代次变化时才重建快照，避免每帧拷贝整段日志缓冲（见 logGen 的代次计数）。
+	// Rebuild the snapshot only when the log generation changed; otherwise reuse last frame's.
+	g := logGen()
+	if g != logPanelGen || logPanelSnap == nil {
+		logPanelSnap = logLinesSnapshot()
+		logPanelGen = g
+	}
 	// 统一日志缓冲按到达顺序追加，直接快照后渲染即可（无需按来源拼接或按时间重算）。
 	// The unified buffer is already time-ordered by arrival; snapshot and render directly.
-	lines := logLinesSnapshot()
+	lines := logPanelSnap
 
 	hovering := false
 	Container(Attrs(Grow(1), Expand, Clip, Pad(10), Gap(6), fillBg(Th.PanelBg), Corners(8)), func() {

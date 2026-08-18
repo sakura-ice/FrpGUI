@@ -13,8 +13,9 @@
 //   - 读取配置一律经 getConfig() 取快照，绝不持有 appState.cfg，符合「后台只读快照」契约；
 //   - 敏感字段只脱敏「展示值」，原文件与内存中的配置不受影响；脱敏名单是硬编码白名单，
 //     覆盖 Auth/Admin 字段、Proxy 的 SK/HTTPPwd/GroupKey，以及 PluginParams 中命中凭据
-//     模式的键（由 isSecretParamKey 判定）；新增密钥字段须同步加入 redactConfig 与
-//     clearSecretsInConfig（二者共用 isSecretParamKey），否则会继续以明文导出或漏清。
+//     模式的键（导出用宽松的 isSecretParamKeyRelaxed，清除用严格的 isSecretParamKey——二者
+//     分开：导出宁可多脱敏也绝不漏脱敏，清除则须精确以免误清空正常字段）；新增密钥字段须
+//     同步加入 redactConfig 与 clearSecretsInConfig，否则会继续以明文导出或漏清。
 //
 // diagnostics.go: one-click export of a diagnostics bundle (zip) to lower support cost.
 // The bundle (all redacted / read-only copies — the user's originals are never touched):
@@ -68,7 +69,7 @@ func redactConfig(c Config) Config {
 			if len(p.PluginParams) > 0 {
 				np := make(map[string]string, len(p.PluginParams))
 				for k, v := range p.PluginParams {
-					if isSecretParamKey(k) {
+					if isSecretParamKeyRelaxed(k) {
 						np[k] = redactedMask
 					} else {
 						np[k] = v

@@ -55,6 +55,7 @@ func main() {
 			// registered (e.g. during init), stop the frpc child (no orphan holding ports) and
 			// flush/close the loggers (no lost logs) before exiting. Both are idempotent and
 			// coexist with the normal post-Run cleanup.
+			appQuitting.Store(true) // 退出在即：停止后台 goroutine 触发重绘 / mark quitting so background goroutines stop redrawing
 			_ = frpc.Stop()
 			shutdownLogging()
 			os.Exit(1)
@@ -172,6 +173,7 @@ func main() {
 	// ports/connections) and gracefully close the loggers (drain + flush pending entries).
 	// Both are idempotent and coexist with the tray-quit branch's own calls.
 	defer func() {
+		appQuitting.Store(true) // 退出在即：停止后台 goroutine 触发重绘 / mark quitting so background goroutines stop redrawing
 		_ = frpc.Stop()
 		shutdownLogging()
 	}()
@@ -190,6 +192,7 @@ func main() {
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
 	go func() {
 		<-sigCh
+		appQuitting.Store(true) // 退出在即：停止后台 goroutine 触发重绘 / mark quitting so background goroutines stop redrawing
 		_ = frpc.Stop()
 		shutdownLogging()
 		os.Exit(0)

@@ -26,7 +26,7 @@ func MenuBar() {
 		// → load target). The active profile is marked with "(current)". Full management (new/
 		// rename/delete) lives on the Tools tab; the menu only switches for speed.
 		menuBtn(T("menu_profile"), func() {
-			for _, name := range ListProfiles() {
+			for _, name := range ListProfilesCached() {
 				n := name
 				label := n
 				if n == activeProfile {

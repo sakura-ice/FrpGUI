@@ -139,6 +139,7 @@ func addProxy() {
 		LocalIP: "127.0.0.1",
 	})
 	appState.selected = len(appState.cfg.Proxies) - 1
+	cfgDirty = true // 结构性改动：标记配置脏 / structural change: mark config dirty
 }
 
 // removeSelected 删除当前选中的代理规则（按索引定位，避免指针悬空）。
@@ -152,6 +153,7 @@ func removeSelected() {
 	appState.cfg.Proxies = append(appState.cfg.Proxies[:i], appState.cfg.Proxies[i+1:]...)
 	appState.selected = -1
 	appState.edit.idx = -1
+	cfgDirty = true // 结构性改动：标记配置脏 / structural change: mark config dirty
 }
 
 // --- 配置自动保存（防抖） / Config auto-save (debounced) ---
@@ -167,6 +169,19 @@ func removeSelected() {
 // cfgSavedHash is the hash of the last successfully persisted config; comparing it with the
 // current appState.cfg reveals unsaved changes.
 var cfgSavedHash uint64
+
+// cfgDirty 标记配置可能已改动（任一编辑路径触发），供 autoSaveConfig 跳过「每 400ms 全量
+// 序列化」——仅在脏时才会真正算哈希并比较。markCfgClean 在建立落盘基线时清掉它，因此
+// 加载/切换/导入后不会把相同内容再次回写。
+// cfgDirty marks that the config may have changed (set by any edit path) so autoSaveConfig can
+// skip the per-400ms full MarshalTOML: it only hashes and compares when dirty. markCfgClean
+// clears it when baselining, so a load/switch/import doesn't rewrite identical content.
+var cfgDirty bool
+
+// noteCfgEdit 标记配置已改动，触发下一轮自动保存检查。由字段控件在值真正变化时调用。
+// noteCfgEdit marks the config dirty, arming the next auto-save check. Called by field widgets
+// only when the value actually changes.
+func noteCfgEdit() { cfgDirty = true }
 
 // cfgAutoCheckAt 上次自动保存检查的时间戳（unix 纳秒），用于节流（约 400ms 比对一次）。
 // cfgAutoCheckAt is the timestamp (unix nano) of the last auto-save check, throttling checks
@@ -191,6 +206,7 @@ func configHash(c Config) uint64 {
 // rewrite identical content to disk.
 func markCfgClean() {
 	cfgSavedHash = configHash(appState.cfg)
+	cfgDirty = false // 建立落盘基线后视为干净 / baselined → clean
 }
 
 // autoSaveConfig 每帧由 RootView 调用：节流到约 400ms 比对一次 appState.cfg，若与基线不同
@@ -204,8 +220,15 @@ func autoSaveConfig() {
 		return
 	}
 	cfgAutoCheckAt = now
+	// 无改动时直接跳过：避免每 400ms 对整份配置做全量 MarshalTOML（代理多时主线程 CPU 偏高）。
+	// Skip when clean: avoids a full MarshalTOML of the whole config every 400ms (which spikes
+	// main-thread CPU when there are many proxies).
+	if !cfgDirty {
+		return
+	}
 	h := configHash(appState.cfg)
 	if h == cfgSavedHash {
+		cfgDirty = false // 哈希与基线一致，确认已无未保存改动 / hash matches baseline: nothing unsaved
 		return
 	}
 	if err := SaveConfig(configPath, appState.cfg); err != nil {
@@ -215,4 +238,5 @@ func autoSaveConfig() {
 		return
 	}
 	cfgSavedHash = h
+	cfgDirty = false
 }

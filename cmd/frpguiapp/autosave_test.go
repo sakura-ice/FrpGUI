@@ -40,11 +40,13 @@ func TestAutoSaveConfig(t *testing.T) {
 	origCfg := appState.cfg
 	origHash := cfgSavedHash
 	origCheck := cfgAutoCheckAt
+	origDirty := cfgDirty
 	defer func() {
 		configPath = origPath
 		appState.cfg = origCfg
 		cfgSavedHash = origHash
 		cfgAutoCheckAt = origCheck
+		cfgDirty = origDirty
 	}()
 
 	configPath = filepath.Join(t.TempDir(), "frpc.toml")
@@ -62,8 +64,13 @@ func TestAutoSaveConfig(t *testing.T) {
 	}
 
 	// 改动配置（绕过节流：把上次检查时间清零，使其看起来已过期）。
+	// 真实编辑会经字段控件/putConfig 把 cfgDirty 置位；这里直接置位以贴合新契约：
+	// autoSaveConfig 仅在「脏」时才哈希比对、落盘。
 	// Change the config; bypass throttle by zeroing the last-check time so it looks stale.
+	// A real edit sets cfgDirty via the field widgets/putConfig; set it here to honor the new
+	// contract: autoSaveConfig only hashes and writes when dirty.
 	appState.cfg.User = "alpha"
+	cfgDirty = true
 	cfgAutoCheckAt = 0
 	autoSaveConfig()
 
@@ -72,10 +79,11 @@ func TestAutoSaveConfig(t *testing.T) {
 		t.Fatalf("expected file to contain 'alpha' after change, got: %q", got)
 	}
 
-	// 节流：假装刚刚检查过（cfgAutoCheckAt 设为现在），即便配置再变也不应落盘。
-	// Throttle: pretend we just checked (cfgAutoCheckAt = now); even a further change
-	// must not hit disk within the 400ms window.
+	// 节流：假装刚刚检查过（cfgAutoCheckAt 设为现在），即便配置再变（同样置脏）也不应落盘。
+	// Throttle: pretend we just checked (cfgAutoCheckAt = now); even a further change (also
+	// marked dirty) must not hit disk within the 400ms window.
 	appState.cfg.User = "beta"
+	cfgDirty = true
 	cfgAutoCheckAt = time.Now().UnixNano()
 	autoSaveConfig()
 	if got := readFileOrEmpty(t, configPath); strings.Contains(got, "beta") {
@@ -85,9 +93,10 @@ func TestAutoSaveConfig(t *testing.T) {
 		t.Fatalf("throttled write must not clobber 'alpha', got: %q", got)
 	}
 
-	// 节流窗口过后（把检查时间设为 500ms 前）→ 再次改动应落盘。
-	// After the throttle window (set last-check 500ms in the past) → a change writes again.
+	// 节流窗口过后（把检查时间设为 500ms 前）→ 再次改动（置脏）应落盘。
+	// After the throttle window (set last-check 500ms in the past) → a (dirty) change writes again.
 	appState.cfg.User = "gamma"
+	cfgDirty = true
 	cfgAutoCheckAt = time.Now().Add(-500 * time.Millisecond).UnixNano()
 	autoSaveConfig()
 	if got := readFileOrEmpty(t, configPath); !strings.Contains(got, "gamma") {
