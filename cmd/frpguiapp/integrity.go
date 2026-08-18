@@ -107,6 +107,14 @@ func CheckFRPCIntegrity() FRPCIntegrity {
 // frpcIntegrityText renders the check result as a single user-facing line (hash or warning).
 func frpcIntegrityText(ig FRPCIntegrity) string {
 	if ig.Err != nil {
+		// frpc 缺失是已知的可本地化情形，用 frpc_missing 而非把英文哨兵错误串进去；
+		// 其余技术错误（哈希计算/基准读取失败）保留原样（按 Status() 约定不翻译）。
+		// frpc-missing is a known localizable case — use frpc_missing rather than the raw
+		// English sentinel; other technical errors (hash/pin read) stay verbatim per the
+		// Status() convention of leaving technical details untranslated.
+		if errors.Is(ig.Err, errFrpcNotFound) {
+			return T("frpc_missing")
+		}
 		return Tf("tool_frpc_err", ig.Err.Error())
 	}
 	if !ig.HasPin {

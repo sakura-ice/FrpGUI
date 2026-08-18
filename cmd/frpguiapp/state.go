@@ -677,7 +677,12 @@ func pushAppLogErr(line string) {
 func runSelfCheck() {
 	pushAppLog(T("log_startup"))
 	if path, err := findFrpc(); err != nil {
-		pushAppLog(Tf("log_frpc_missing_warn", err.Error()))
+		// log_frpc_missing_warn 已含「未找到 frpc」提示；%s 用本地化键 frpc_missing 兜底，
+		// 不再把写死的中文错误串进去，保证整条提示随语言包切换。
+		// log_frpc_missing_warn already says "frpc not found"; its %s is filled with the
+		// localized frpc_missing key instead of a hardcoded Chinese error string, so the
+		// whole line follows the active language pack.
+		pushAppLog(Tf("log_frpc_missing_warn", T("frpc_missing")))
 	} else {
 		pushAppLog(Tf("log_frpc_found", path))
 	}

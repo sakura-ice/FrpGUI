@@ -7,6 +7,7 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -38,6 +39,15 @@ func newFrpcManager() *FrpcManager {
 	return &FrpcManager{statusCode: "stopped"}
 }
 
+// errFrpcNotFound 是 findFrpc / findFrpcInDir 在找不到 frpc 时返回的中性哨兵错误。
+// 它不携带任何面向用户的中文/日文文案——具体的提示由调用方按当前语言取 T("frpc_missing")
+// 渲染，从而保证「未找到 frpc」这类提示能随语言包本地化，而不是被写死在错误字符串里。
+// errFrpcNotFound is the neutral sentinel returned by findFrpc / findFrpcInDir when frpc is
+// absent. It carries no user-facing Chinese/Japanese text — callers render the localized
+// prompt via T("frpc_missing") for the active language, so the "frpc not found" notice is
+// translated instead of being baked into the error string.
+var errFrpcNotFound = errors.New("frpc executable not found")
+
 // findFrpc 定位 frpc 可执行文件：优先程序所在目录，其次其一层子目录（兼容解压到 frp_xxx
 // 文件夹的场景），最后回退 PATH。注意：搜索根取「程序所在目录」而非当前工作目录——从 GUI /
 // 启动器（.app、桌面快捷方式）打开时 CWD 往往不是程序目录，依赖 CWD 会让 frpc 找不到。
@@ -55,7 +65,7 @@ func findFrpc() (string, error) {
 	if p, err := exec.LookPath("frpc" + frpcExeSuffix()); err == nil {
 		return p, nil
 	}
-	return "", fmt.Errorf("未找到 frpc 可执行文件（请放在程序目录或子目录，或加入 PATH）")
+	return "", fmt.Errorf("%w", errFrpcNotFound)
 }
 
 // frpcExeSuffix 按平台返回 frpc 可执行文件后缀（Windows 为 .exe）。
@@ -88,7 +98,7 @@ func findFrpcInDir(dir string) (string, error) {
 			return c, nil
 		}
 	}
-	return "", fmt.Errorf("未找到 frpc 可执行文件（请放在程序目录或子目录）")
+	return "", fmt.Errorf("%w", errFrpcNotFound)
 }
 
 // Start 启动 frpc 子进程，使用 configPath 指定的配置文件。
@@ -115,7 +125,14 @@ func (m *FrpcManager) Start(configPath string) error {
 
 	bin, err := findFrpc()
 	if err != nil {
-		m.setStatus("start_failed", err.Error())
+		// 状态详情本地化：frpc 缺失有专门翻译键；其余（理论上不会走到）技术错误原样附在后面。
+		// Localize the status detail: frpc-missing has a dedicated translated key; other
+		// (theoretically unreachable) technical errors are appended untranslated.
+		if errors.Is(err, errFrpcNotFound) {
+			m.setStatus("start_failed", T("frpc_missing"))
+		} else {
+			m.setStatus("start_failed", err.Error())
+		}
 		return err
 	}
 
