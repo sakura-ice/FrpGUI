@@ -149,12 +149,32 @@ func bumpLog() {
 // by availableFontFamilies() via Shirei's system-font scan.
 var appFontFamily string
 
-// uiFamilies 返回当前选中的字体族；空字符串表示交回 Shirei 默认回退链。
-// uiFamilies returns the currently selected font family; an empty string falls back to
-// Shirei's default chain.
+// fallbackFonts 返回当前系统真实存在的「字形覆盖」回退字体族（按候选顺序），惰性计算。
+// fallbackFonts returns the glyph-coverage fallback families present on this system (candidate
+// order), computed lazily if the font scan hasn't run yet.
+func fallbackFonts() []string {
+	if cachedFallbackFamilies == nil {
+		scanFontFamilies()
+	}
+	return cachedFallbackFamilies
+}
+
+// uiFamilies 返回钉定字体（若有）在前、字形覆盖回退链在后的字体族列表；两者经 Shirei 的
+// Fonts() 拼成「按字形回退」链。钉定字体缺字（如雅黑无韩文/泰文）时，自动落到覆盖字体上，
+// 避免语言菜单里韩语/泰语等条目整条空白。未钉定且系统无候选覆盖字体时返回 nil，交回 Shirei
+// 默认回退链（macOS/Linux 本就覆盖各语种）。
+// uiFamilies returns the pinned family (if any) followed by the glyph-coverage fallback chain;
+// Shirei's Fonts() joins them into a per-glyph fallback chain. When the pinned font lacks glyphs
+// (e.g. YaHei has no Hangul/Thai), missing runs fall through to a coverage family, so Korean/Thai
+// language-menu entries no longer render blank. When unpinned and no candidate exists, returns nil
+// to use Shirei's default chain (macOS/Linux already cover all scripts).
 func uiFamilies() []string {
+	fallbacks := fallbackFonts()
 	if appFontFamily != "" {
-		return []string{appFontFamily}
+		return append([]string{appFontFamily}, fallbacks...)
+	}
+	if len(fallbacks) > 0 {
+		return fallbacks
 	}
 	return nil
 }
@@ -175,10 +195,49 @@ func setFont(f string) {
 // face) and must never run per frame — the picker only reads this cache.
 var cachedFontFamilies []string
 
-// scanFontFamilies 重新枚举系统字体族并写入缓存（去重 + 字母排序）。
+// cachedFallbackFamilies 缓存「字形覆盖」回退字体族（见 computeFallbacks），随字体扫描更新。
+// cachedFallbackFamilies caches the glyph-coverage fallback families (see computeFallbacks);
+// refreshed together with the font scan.
+var cachedFallbackFamilies []string
+
+// glyphCoverageCandidates 是各语种「字形覆盖」回退字体的候选清单。钉定单一 UI 字体（如微软
+// 雅黑）会锁死整条回退链，而雅黑不含韩文 Hangul / 泰文 Thai 字形，导致语言菜单里韩语/泰语等
+// 条目整条空白。这里列出能补这些缺口的系统字体（主要面向 Windows；macOS/Linux 用 Shirei 默认
+// 链即可）。只有系统里真实存在的才会被采用，故其它平台自动跳过、无副作用。
+// glyphCoverageCandidates lists candidate glyph-coverage fallback families. Pinning a single UI
+// font (e.g. Microsoft YaHei) locks the fallback chain; YaHei lacks Hangul/Thai glyphs, so Korean/
+// Thai language-menu entries render blank. These families fill those gaps (mainly Windows; macOS/
+// Linux rely on Shirei's default chain). Only families actually present are used, so other
+// platforms skip them harmlessly.
+var glyphCoverageCandidates = []string{
+	"Microsoft YaHei", // 简体中文 / Simplified Chinese
+	"Malgun Gothic",   // 韩文 Hangul
+	"Leelawadee UI",   // 泰文 Thai (and Lao)
+	"Tahoma",          // 广泛覆盖：泰/越/阿/西里尔等 / broad: Thai, Vietnamese, Arabic, Cyrillic
+	"Segoe UI",        // 拉丁/阿拉伯/西里尔广泛覆盖 / Latin, Arabic, Cyrillic
+}
+
+// computeFallbacks 从已枚举的字体族中挑出真实存在的候选覆盖字体（按候选顺序）。
+// computeFallbacks picks the candidate coverage families that actually exist (in candidate order).
+func computeFallbacks(avail []string) []string {
+	have := map[string]bool{}
+	for _, f := range avail {
+		have[strings.ToLower(f)] = true
+	}
+	var out []string
+	for _, c := range glyphCoverageCandidates {
+		if have[strings.ToLower(c)] {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// scanFontFamilies 重新枚举系统字体族并写入缓存（去重 + 字母排序），同时更新覆盖回退链。
 // 仅应在启动时与用户主动点击「刷新字体列表」时调用，不要放进渲染路径。
-// scanFontFamilies re-enumerates and caches the system font families (dedup + alphabetize).
-// Call it only at startup and when the user clicks "Rescan Fonts" — never inside a render path.
+// scanFontFamilies re-enumerates and caches the system font families (dedup + alphabetize) and
+// refreshes the coverage fallback chain. Call it only at startup and on "Rescan Fonts" — never
+// inside a render path.
 func scanFontFamilies() {
 	faces := AllFontFaces()
 	seen := map[string]bool{}
@@ -192,6 +251,7 @@ func scanFontFamilies() {
 	}
 	sort.Strings(out)
 	cachedFontFamilies = out
+	cachedFallbackFamilies = computeFallbacks(out)
 }
 
 // availableFontFamilies 返回已缓存的系统字体族列表；若尚未扫描则惰性扫描一次（兜底，
