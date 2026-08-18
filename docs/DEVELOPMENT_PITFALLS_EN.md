@@ -27,6 +27,7 @@
 17. [go:embed language-pack drift (embed vs source out of sync)](#17-goembed-language-pack-drift-embed-vs-source-out-of-sync)
 18. [Popup opened outside the render loop (hidden window + no frame scheduled)](#18-popup-opened-outside-the-render-loop-hidden-window--no-frame-scheduled)
 19. [Autostart uses per-user locations — no UAC/sudo prompt](#19-autostart-uses-per-user-locations--no-uacsudo-prompt)
+20. [Bare `go build` leaves a stray frpguiapp.exe in the repo root](#20-bare-go-build-leaves-a-stray-frpguiappexe-in-the-repo-root)
 
 ---
 
@@ -449,4 +450,26 @@ Only "machine-wide / all-users" autostart (e.g. Windows `HKLM`, Linux `/etc/xdg/
 
 ---
 
-_Last updated: 2026-08-17_
+## 20. Bare `go build` leaves a stray frpguiapp.exe in the repo root
+
+**Symptom / question**
+After every build or compile check, a `frpguiapp.exe` (on Windows) appears in the repo root, even though the real build script `go run ./tools` puts artifacts in `build/windows-amd64/FrpGUI.exe`.
+
+**Root cause**
+`tools/build.go` explicitly passes `-o build/<os>-<arch>/FrpGUI(.exe)`, so all artifacts land under `build/` and never touch the repo root. The stray `frpguiapp.exe` comes from a **bare `go build ./cmd/frpguiapp` without `-o`**: on Windows `go build` defaults the output name to `frpguiapp.exe` and drops it in the current directory (the repo root). Using `go build ./cmd/frpguiapp` as a "compile check" triggers this leftover.
+
+**Why it never gets committed**
+`.gitignore`'s `*.exe` already ignores `frpguiapp.exe`, so git never tracks it — it's just visually noisy and clutters the root.
+
+**What to do instead**
+- Use `go run ./tools [windows|linux|darwin]` for real builds; artifacts go to `build/`.
+- For a compile/type check without emitting a binary, use `go vet ./cmd/frpguiapp`, or `go build -o NUL ./cmd/frpguiapp` (Windows) / `go build -o /dev/null ./cmd/frpguiapp` (POSIX). **Never** run a bare `go build ./cmd/frpguiapp`.
+- If the stray file is already there, just `rm frpguiapp.exe` (it is reproducible, and `build/` still has a usable `FrpGUI.exe`).
+
+**Lesson**
+- On Windows, `go build <pkg>` without `-o` emits `<pkg-dir-name>.exe` in cwd; using it as a "compile check" leaves a leftover.
+- To verify compilation, prefer `go vet` (no binary emitted) or pass an explicit `-o` to a temp/ignored location.
+
+---
+
+_Last updated: 2026-08-18_

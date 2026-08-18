@@ -26,6 +26,7 @@
 17. [go:embed 语言包漂移（嵌入与源不同步）](#17-goembed-语言包漂移嵌入与源不同步)
 18. [托盘/渲染循环外触发弹窗不立即显示（隐藏窗口 + 缺帧调度）](#18-托盘渲染循环外触发弹窗不立即显示隐藏窗口--缺帧调度)
 19. [开机自启用「当前用户」机制，不弹 UAC/sudo](#19-开机自启用当前用户机制不弹-uacsudo)
+20. [裸 `go build` 在仓库根留下 frpguiapp.exe 残留](#20-裸-go-build-在仓库根留下-frpguiappexe-残留)
 
 ---
 
@@ -371,4 +372,26 @@ frpc 运行中，从系统托盘右键菜单选「退出」应弹「此操作将
 
 ---
 
-_最后更新：2026-08-17_
+## 20. 裸 `go build ./cmd/frpguiapp` 在仓库根留下 frpguiapp.exe 残留
+
+**现象 / 疑问**
+每次跑构建或编译验证，仓库根目录就冒出一个 `frpguiapp.exe`（Windows 下），但正式构建脚本 `go run ./tools` 的产物明明在 `build/windows-amd64/FrpGUI.exe`。
+
+**根因**
+`tools/build.go` 的构建命令显式指定了 `-o build/<平台>-<goarch>/FrpGUI(.exe)`，产物都在 `build/` 下，不会污染根目录。仓库根的 `frpguiapp.exe` 来自**裸 `go build ./cmd/frpguiapp`（未指定 `-o`）**：Windows 上 `go build` 默认把可执行文件命名为 `frpguiapp.exe` 并落到当前工作目录（仓库根）。把「仅编译检查」直接写成 `go build ./cmd/frpguiapp` 就会触发此残留。
+
+**为什么不会误提交**
+`.gitignore` 的 `*.exe` 已经把 `frpguiapp.exe` 忽略了，git 不会跟踪它；只是看着困惑、污染根目录。
+
+**正确做法**
+- 正式构建一律用 `go run ./tools [windows|linux|darwin]`，产物在 `build/`。
+- 只做编译/类型检查、不想落盘时，用 `go vet ./cmd/frpguiapp`，或 `go build -o NUL ./cmd/frpguiapp`（Windows）/ `go build -o /dev/null ./cmd/frpguiapp`（POSIX）；**不要**裸跑 `go build ./cmd/frpguiapp`。
+- 若根目录已残留，直接 `rm frpguiapp.exe` 即可（可重建，build/ 下仍有可用的 `FrpGUI.exe`）。
+
+**教训**
+- Windows 上 `go build <包>` 不带 `-o` 会按目录名生成 `<目录名>.exe` 落在 cwd；把它当「编译检查」会留下残留。
+- 验证能否编译通过，优先 `go vet`（不产二进制），或显式 `-o` 到临时/忽略位置。
+
+---
+
+_最后更新：2026-08-18_
