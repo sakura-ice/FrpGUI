@@ -153,10 +153,16 @@ var appFontFamily string
 // fallbackFonts returns the glyph-coverage fallback families present on this system (candidate
 // order), computed lazily if the font scan hasn't run yet.
 func fallbackFonts() []string {
-	if cachedFallbackFamilies == nil {
-		scanFontFamilies()
+	fontScanMu.RLock()
+	cached := cachedFallbackFamilies
+	fontScanMu.RUnlock()
+	if cached == nil {
+		scanFontFamilies() // 内部走 WLock，安全 / takes WLock internally
+		fontScanMu.RLock()
+		cached = cachedFallbackFamilies
+		fontScanMu.RUnlock()
 	}
-	return cachedFallbackFamilies
+	return cached
 }
 
 // uiFamilies 返回钉定字体（若有）在前、字形覆盖回退链在后的字体族列表；两者经 Shirei 的
@@ -171,7 +177,16 @@ func fallbackFonts() []string {
 func uiFamilies() []string {
 	fallbacks := fallbackFonts()
 	if appFontFamily != "" {
-		return append([]string{appFontFamily}, fallbacks...)
+		// 去掉回退链里与钉定字体同名的项，避免重复（如钉雅黑时候选链里还有雅黑）。
+		// Drop the pinned family from the fallback chain to avoid duplicates.
+		out := []string{appFontFamily}
+		low := strings.ToLower(appFontFamily)
+		for _, f := range fallbacks {
+			if strings.ToLower(f) != low {
+				out = append(out, f)
+			}
+		}
+		return out
 	}
 	if len(fallbacks) > 0 {
 		return fallbacks
@@ -200,6 +215,13 @@ var cachedFontFamilies []string
 // refreshed together with the font scan.
 var cachedFallbackFamilies []string
 
+// fontScanMu 保护字体缓存（cachedFontFamilies / cachedFallbackFamilies）的读写：UI 主线程的
+// 「刷新字体列表」按钮与 waitForBackgroundFontScanAndRescan 的轮询 goroutine 都可能对缓存做写
+// 操作，需要互斥避免数据竞争。读路径（availableFontFamilies / fallbackFonts）走 RLock。
+// fontScanMu guards the font caches against concurrent writes from the UI-thread "Rescan Fonts"
+// button and the waitForBackgroundFontScanAndRescan polling goroutine. Read paths take RLock.
+var fontScanMu sync.RWMutex
+
 // glyphCoverageCandidates 是各语种「字形覆盖」回退字体的候选清单。钉定单一 UI 字体（如微软
 // 雅黑）会锁死整条回退链，而雅黑不含韩文 Hangul / 泰文 Thai 字形，导致语言菜单里韩语/泰语等
 // 条目整条空白。这里列出能补这些缺口的系统字体（主要面向 Windows；macOS/Linux 用 Shirei 默认
@@ -209,12 +231,39 @@ var cachedFallbackFamilies []string
 // Thai language-menu entries render blank. These families fill those gaps (mainly Windows; macOS/
 // Linux rely on Shirei's default chain). Only families actually present are used, so other
 // platforms skip them harmlessly.
+// glyphCoverageCandidates 是各语种「字形覆盖」回退字体的候选清单。钉定单一 UI 字体（如微软
+// 雅黑）会锁死整条回退链，而雅黑不含韩文 Hangul / 泰文 Thai / 阿拉伯文等字形，导致用这些语种
+// 做的语言包在菜单里整条空白。这里列出能补缺口的系统字体（主要面向 Windows；macOS/Linux 用
+// Shirei 默认链即可）。只有系统里真实存在的才会被采用，故其它平台自动跳过、无副作用。
+// glyphCoverageCandidates lists candidate glyph-coverage fallback families. Pinning a single UI
+// font (e.g. Microsoft YaHei) locks the fallback chain; YaHei lacks Hangul/Thai/Arabic glyphs,
+// so language packs in those scripts render blank. These families fill the gaps (mainly Windows;
+// macOS/Linux rely on Shirei's default chain). Only families actually present are used, so other
+// platforms skip them harmlessly.
+//
+// 目的：让「对方做了语言包」的冷门语种，至少文字能显示出来（不刻意做语言包，但显示不能缺字）。
+// 列表尽量广覆盖主要活语言使用的文字区块；顺序仅影响「哪个字体渲染某段文字」的视觉一致性，
+// 不影响「能否显示」（只要链中任一字体含该字形即可）。
+// Goal: let cold languages (whose pack someone else authored) at least render — packs aren't
+// forced, but display must not drop glyphs. The list covers the major living-language scripts;
+// order only affects which font renders a run, not whether it renders.
 var glyphCoverageCandidates = []string{
-	"Microsoft YaHei", // 简体中文 / Simplified Chinese
-	"Malgun Gothic",   // 韩文 Hangul
-	"Leelawadee UI",   // 泰文 Thai (and Lao)
-	"Tahoma",          // 广泛覆盖：泰/越/阿/西里尔等 / broad: Thai, Vietnamese, Arabic, Cyrillic
-	"Segoe UI",        // 拉丁/阿拉伯/西里尔广泛覆盖 / Latin, Arabic, Cyrillic
+	"Microsoft YaHei",      // 简体中文 / Simplified Chinese
+	"Microsoft JhengHei",   // 繁体中文 / Traditional Chinese
+	"Yu Gothic UI",         // 日文（Win10+ UI 注册名）/ Japanese (Win10+ UI name)
+	"Yu Gothic",            // 日文（部分系统注册名）/ Japanese (alt registration)
+	"Malgun Gothic",        // 韩文 Hangul
+	"Nirmala UI",           // 天城文/孟加拉/泰米尔/泰卢固/卡纳达/马拉雅拉姆/古吉拉特/旁遮普/奥里亚/僧伽罗等 Indic + Sinhala
+	"Leelawadee UI",        // 泰文/老挝文/高棉文 Thai, Lao, Khmer
+	"Segoe UI",             // 拉丁/西里尔/希腊/阿拉伯/希伯来/越南 Latin, Cyrillic, Greek, Arabic, Hebrew, Vietnamese
+	"Tahoma",               // 广泛兜底：泰/越/阿/西里尔/希伯来 broad fallback: Thai, Vietnamese, Arabic, Cyrillic, Hebrew
+	"Ebrima",               // 埃塞俄比亚文（阿姆哈拉）Ethiopic (Amharic)
+	"Nyala",                // 埃塞俄比亚文 Ethiopic
+	"Plantagenet Cherokee", // 切诺基文 Cherokee
+	"Gadugi",               // 切诺基/加拿大原住民文字 Cherokee / Canadian Aboriginal
+	"Mongol Baiti",         // 蒙古文 Mongolian
+	"Microsoft Himalaya",   // 藏文 Tibetan
+	"Microsoft Yi Baiti",   // 彝文 Yi
 }
 
 // computeFallbacks 从已枚举的字体族中挑出真实存在的候选覆盖字体（按候选顺序）。
@@ -239,6 +288,8 @@ func computeFallbacks(avail []string) []string {
 // refreshes the coverage fallback chain. Call it only at startup and on "Rescan Fonts" — never
 // inside a render path.
 func scanFontFamilies() {
+	fontScanMu.Lock()
+	defer fontScanMu.Unlock()
 	faces := AllFontFaces()
 	seen := map[string]bool{}
 	var out []string
@@ -254,16 +305,56 @@ func scanFontFamilies() {
 	cachedFallbackFamilies = computeFallbacks(out)
 }
 
+// waitForBackgroundFontScanAndRescan 等 Shirei 的后台系统字体扫描（包初始化时启动，
+// fonts.go 的 backgroundSystemFontScan 在独立 goroutine 里遍历全部系统字体目录）完成后再
+// 自动重扫一次，使字体列表首次就完整。否则启动时 scanFontFamilies() 早于后台遍历结束，只会
+// 拿到「关键字体」小集合，用户必须手动点「刷新字体列表」才能看到全部字体。
+// 轮询 AllFontFaces() 的条目数：后台扫描以每批 32 个发布，批间间隔亚毫秒；当连续 3 次（≈600ms）
+// 计数不增长，即可判定扫描结束，重扫并退出。设 12s 硬上限兜底极慢机器。
+// waitForBackgroundFontScanAndRescan re-scans automatically once Shirei's background font scan
+// (started at package init; fonts.go backgroundSystemFontScan walks all system font dirs on its
+// own goroutine) finishes, so the family list is complete from the first paint. Without it, the
+// startup scan runs before that walk ends and only sees the small critical set, forcing the user
+// to click "Rescan Fonts". It polls AllFontFaces()'s entry count: the scan publishes in batches
+// of 32 with sub-ms gaps, so 3 consecutive unchanged reads (~600ms) means it's done — then rescan
+// and return. A 12s hard cap covers very slow machines.
+func waitForBackgroundFontScanAndRescan() {
+	go func() {
+		prev, stable := -1, 0
+		deadline := time.Now().Add(12 * time.Second)
+		for {
+			n := len(AllFontFaces())
+			if n == prev {
+				stable++
+			} else {
+				stable, prev = 0, n
+			}
+			if stable >= 3 || time.Now().After(deadline) {
+				scanFontFamilies() // 内部走 WLock，与 UI 线程「刷新」互斥 / WLock-guarded vs UI rescan
+				RequestNextFrame() // 已打开的字体弹窗可即时刷新列表 / refresh any open picker
+				return
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+	}()
+}
+
 // availableFontFamilies 返回已缓存的系统字体族列表；若尚未扫描则惰性扫描一次（兜底，
 // 正常情况下启动即已扫描）。不触发额外扫描，故可安全地被弹窗每帧调用。
 // availableFontFamilies returns the cached font-family list; if not yet scanned it scans once
 // lazily (a fallback — normally startup already scanned). It never triggers an extra scan, so
 // it's safe to call every frame from the picker.
 func availableFontFamilies() []string {
-	if cachedFontFamilies == nil {
-		scanFontFamilies()
+	fontScanMu.RLock()
+	cached := cachedFontFamilies
+	fontScanMu.RUnlock()
+	if cached == nil {
+		scanFontFamilies() // 内部走 WLock，安全 / takes WLock internally
+		fontScanMu.RLock()
+		cached = cachedFontFamilies
+		fontScanMu.RUnlock()
 	}
-	return cachedFontFamilies
+	return cached
 }
 
 // defaultFontFamily 返回平台恰当的默认字体族。仅在 Windows 上钉「微软雅黑」

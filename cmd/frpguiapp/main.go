@@ -122,6 +122,11 @@ func main() {
 	// Scan system fonts once at startup and cache them; the font picker then reads the cache
 	// instead of re-scanning every frame.
 	scanFontFamilies()
+	// Shirei 的后台字体扫描此时通常尚未结束，会再自动重扫一次，使首次字体列表就完整
+	// （无需用户手动点「刷新字体列表」）。
+	// Shirei's background font scan usually hasn't finished yet; re-scan automatically once it
+	// does, so the first font list is already complete (no manual "Rescan Fonts" needed).
+	waitForBackgroundFontScanAndRescan()
 
 	// 初始化多配置预设：计算 profiles/ 目录、确保 default 预设存在，并把 configPath
 	// 指向当前激活预设（偏好里记录的，否则 default）。必须在 LoadConfig 之前。
