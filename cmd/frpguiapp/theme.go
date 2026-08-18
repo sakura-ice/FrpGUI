@@ -251,7 +251,31 @@ func buildDark(d themeDef) theme {
 
 // hsl 构造一个 HSL 四元组 [H,S,L,A]（HSL 0-360/0-100/0-100，A 0-1），直接供 BackgroundVec 使用。
 // hsl builds an HSL quadruplet [H,S,L,A] (HSL in 0-360/0-100/0-100, A in 0-1) for BackgroundVec.
+//
+// 必须把 S/L 钳到 [0,100]：主题推导里 RowSelectedBorder / FieldHoverBorder 等会叠加 rb(18) 等
+// 增量，对高饱和主题（如橙 sat=80 → 80+12+18=110）会超 100。Shirei 的 HSLAColor 在 S>100 时
+// 中间量 temp1 变负，而取色用 uint8(负*255) 会发生回绕，导致色相整体错乱（粉→黄、橙→粉）。
+// 因此在此统一钳制，所有语义角色都不会再向 Shirei 传入非法的 HSL。
+// Must clamp S/L to [0,100]: theme roles like RowSelectedBorder add an rb(18) bump that pushes
+// saturation past 100 for vivid themes (e.g. orange 80+12+18=110). Shirei's HSLAColor turns a
+// negative intermediate into a wrapped uint8, corrupting the hue (pink→yellow, orange→pink).
+// Clamping here guarantees every role stays within valid HSL.
 func hsl(h, s, l, a float32) [4]float32 {
+	if s > 100 {
+		s = 100
+	} else if s < 0 {
+		s = 0
+	}
+	if l > 100 {
+		l = 100
+	} else if l < 0 {
+		l = 0
+	}
+	if h < 0 {
+		h += 360
+	} else if h >= 360 {
+		h -= 360
+	}
 	return [4]float32{h, s, l, clamp01(a)}
 }
 
