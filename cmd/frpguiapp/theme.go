@@ -149,8 +149,8 @@ func buildLight(d themeDef) theme {
 	// has enough contrast. No longer the deep L=50 block.
 	accentL := float32(76)
 	accentSat := d.Sat + a*cf // 仅基础饱和 + 浅色微 tint，不加 bump / base sat + light tint only
-	selBorderL := float32(45)
-	fieldBorderL := float32(42)
+	selBorderL := float32(60)
+	fieldBorderL := float32(52)
 	if neutral {
 		accentL = 70
 		accentSat = 0
