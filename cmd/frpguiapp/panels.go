@@ -277,21 +277,21 @@ func ProxyListPanel() {
 			ScrollBars()
 			for i := range appState.cfg.Proxies {
 				p := &appState.cfg.Proxies[i]
-				inset := float32(0)
-				if appState.selected == i {
-					inset = 1
-				}
-				ContainerWithKey(i, Attrs(Row, CrossMid, Expand, FixHeight(40), Gap(8),
-					Pad2(inset, inset)), func() {
+				ContainerWithKey(i, Attrs(Row, CrossMid, Expand, FixHeight(40), Gap(8)), func() {
 					if IsClicked() {
 						appState.selected = i
 					}
-					if appState.selected == i {
-						ModAttrs(fillBg(Th.RowSelectedBorder))
-					}
+					sel := appState.selected == i
 					Container(Attrs(Row, CrossMid, Expand, Grow(1), Gap(8), Pad2(0, 8),
 						fillBg(rowBg(i, p))), func() {
-						if IsHovered() {
+						// 选中态用真边框（单色描边）而非「外层填充+inset」模拟边框：
+						// 后者在橙/粉等高饱和主题下 1px 边界会混叠成上下两色（双色观感）。
+						// Selected state uses a real single-color border instead of the old
+						// "outer fill + inset" fake border, which aliased into a two-tone edge
+						// under saturated themes (orange/pink).
+						if sel {
+							ModAttrs(BorderWidth(2), BorderColorVec(Th.RowSelectedBorder))
+						} else if IsHovered() {
 							ModAttrs(fillBg(Th.RowHoverBg))
 						}
 						Label(p.Name)
