@@ -52,18 +52,42 @@ func handleIO(r ioResult) {
 	case "import":
 		cfg, _, err := LoadConfig(r.path)
 		if err != nil {
-			pushAppLogErr(Tf("status_import_failed", err.Error()))
+			// 无法正确解析/加载：弹窗提示错误（不再只写日志）。
+			// Cannot parse/load: popup an error notice (not just a log line).
+			openInfo(Tf("status_import_failed", err.Error()))
 			return
 		}
-		putConfig(cfg)
-		appState.serverPortBuf = portDisplay(cfg.ServerPort)
-		loadConfigBuffers()
-		markCfgClean() // 导入后以新配置为自动保存基线，避免立刻回写相同内容
-		appState.selected = -1
-		appState.edit.idx = -1
-		appState.loaded = true
-		appState.cfgName = activeProfile
+		// 派生预设名：取导入文件 basename 去 .toml，再按预设名白名单规整（防穿越/非法名）。
+		// Derive the profile name: strip .toml from the imported file's basename, then
+		// sanitize per the profile-name whitelist (blocks traversal / illegal names).
+		base := strings.TrimSuffix(filepath.Base(r.path), ".toml")
+		name := sanitizeProfileName(base)
+		if name == "" {
+			name = "imported"
+		}
+		// 在 profiles/ 下创建同名配置文件（用已解析加载的配置，保证磁盘格式一致）。
+		// Create a same-named config in profiles/ from the parsed config (canonical on-disk form).
+		overwritten := profileFileExists(name)
+		if err := SaveConfig(profileFilePath(name), cfg); err != nil {
+			openInfo(Tf("status_import_failed", err.Error()))
+			return
+		}
 		pushAppLog(Tf("log_imported", r.path))
+		if overwritten {
+			pushAppLogWarn(Tf("import_overwrite", name))
+		}
+		if frpc.IsRunning() {
+			// 运行中：弹窗提示导入成功，并询问是否停止并切换到新导入的配置。
+			// Running: popup "import succeeded" and ask whether to stop and switch to it.
+			openConfirm(Tf("import_running_prompt", name), func() {
+				SwitchProfile(name)
+			})
+		} else {
+			// 未运行：直接切换到新导入的配置，并弹窗提示导入成功。
+			// Not running: switch to the new config immediately and popup "import succeeded".
+			SwitchProfile(name)
+			openInfo(Tf("import_idle_success", name))
+		}
 	case "export":
 		p := r.path
 		if !strings.HasSuffix(strings.ToLower(p), ".toml") {
@@ -73,7 +97,9 @@ func handleIO(r ioResult) {
 			pushAppLogErr(Tf("status_export_failed", err.Error()))
 			return
 		}
-		appState.cfgName = filepath.Base(p)
+		// 导出不改「已加载」指向：导出是另存为，不应切换当前配置档案（见 issue）。
+		// Export must NOT change the loaded-config indicator: export is "save as" and
+		// must not switch the active profile.
 		pushAppLog(Tf("log_exported", p))
 	case "diag":
 		if err := exportDiagnostics(r.path); err != nil {

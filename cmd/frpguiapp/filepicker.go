@@ -62,6 +62,36 @@ type fsEntry struct {
 	isDir bool
 }
 
+// ioComputerRoot 是「此电脑」虚拟根的哨兵值（Windows 专用）。它不可能是真实路径，
+// ioPickerList 特判它来列出所有可用驱动器；os.ReadDir 永不会收到该值。
+// ioComputerRoot is the sentinel for the virtual "This PC" root (Windows only). It can never
+// be a real path; ioPickerList special-cases it to list every available drive, and os.ReadDir
+// is never handed this value.
+const ioComputerRoot = "::computer::"
+
+// isDriveRoot 判断 dir 是否为某个驱动器根（如 Windows 的 D:\）。非 Windows 平台
+// filepath.VolumeName 恒为空，故该函数恒返回 false——「此电脑」虚拟根只在 Windows 可达。
+// isDriveRoot reports whether dir is a drive root (e.g. D:\ on Windows). On non-Windows
+// filepath.VolumeName is always empty, so this is always false — the virtual "This PC" root
+// is only reachable on Windows.
+func isDriveRoot(dir string) bool {
+	vol := filepath.VolumeName(dir)
+	if vol == "" {
+		return false
+	}
+	return strings.EqualFold(filepath.Dir(dir), dir)
+}
+
+// ioPickerDirLabel 返回目录行的展示文案；在「此电脑」虚拟根处显示本地化标签，其余原样显示。
+// ioPickerDirLabel returns the directory-line caption; at the "This PC" virtual root it shows
+// a localized label, otherwise the path verbatim.
+func ioPickerDirLabel(dir string) string {
+	if dir == ioComputerRoot {
+		return T("io_computer")
+	}
+	return dir
+}
+
 // openIOPicker 打开自绘文件选择弹窗（由 RootView 在主线程调用，承接原 pendingIO 流程）。
 // 初始目录取程序所在目录（与 findFrpc 一致，跨平台稳定；GUI/启动器打开时 CWD 不可靠）。
 // 诊断导出（diag）模式例外：直接定位到日志目录，并预填默认文件名，避免用户面对弹窗
@@ -104,6 +134,9 @@ func ioPickerClose() {
 // ioPickerList reads a directory: dirs first, each group sorted by name; import mode lists only
 // .toml files, export mode lists everything.
 func ioPickerList(dir string) []fsEntry {
+	if dir == ioComputerRoot {
+		return listDrives()
+	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		ioPickerError = Tf("io_error_read", err.Error())
@@ -126,6 +159,19 @@ func ioPickerList(dir string) []fsEntry {
 	return append(dirs, files...)
 }
 
+// listDrives 在「此电脑」虚拟根下列出所有可用驱动器（Windows）。非 Windows 平台
+// windowsDrives() 返回 nil，列表为空（该虚拟根本就不会被到达）。
+// listDrives lists every available drive at the "This PC" virtual root (Windows). On
+// non-Windows windowsDrives() returns nil, so the list is empty (that root is never reached).
+func listDrives() []fsEntry {
+	var drives []fsEntry
+	for _, d := range windowsDrives() {
+		drives = append(drives, fsEntry{name: d, isDir: true})
+	}
+	sort.Slice(drives, func(i, j int) bool { return drives[i].name < drives[j].name })
+	return drives
+}
+
 // ioPickerCachedList 返回目录列表；仅当目录与上一次不同（导航/重新打开）时才重读，
 // 否则返回缓存，避免每帧 os.ReadDir 在文件多的目录造成 UI 卡顿。
 // ioPickerCachedList returns the directory listing; it only re-reads when the dir differs from
@@ -146,6 +192,14 @@ func ioPickerCachedList(dir string) []fsEntry {
 func ioPickerConfirm() {
 	name := strings.TrimSpace(ioPickerName)
 	if name == "" {
+		ioPickerError = T("io_error_empty")
+		return
+	}
+	// 防御：确认只可能在「此电脑」虚拟根之外触发（该处确认按钮已禁用）；此处兜底，
+	// 避免把文件名拼到哨兵路径下、在 CWD 内写出 ::computer::\xxx 这类非法文件。
+	// Defense: confirm can only fire outside the "This PC" root (its button is disabled there);
+	// this guards against joining a filename under the sentinel and writing an illegal file in CWD.
+	if ioPickerDir == ioComputerRoot {
 		ioPickerError = T("io_error_empty")
 		return
 	}
@@ -243,26 +297,34 @@ func ioPickerPopup() {
 			// Current directory (single line, clipped against overflow).
 			Container(Attrs(Row, Expand, CrossAlign(AlignMiddle), Pad2(4, 6), Gap(6),
 				fillBg(Th.RowBgA), Corners(4), Clip), func() {
-				Label(ioPickerDir, FontSize(12))
+				Label(ioPickerDirLabel(ioPickerDir), FontSize(12))
 			})
 			// 顶部行：上级按钮（左） + 文件名输入框（右，固定宽，不依赖侧栏宽度）。
 			// Top row: up button (left) + filename input (right, fixed width, not tied to sidebar).
 			Container(Attrs(Row, Expand, Gap(6), CrossMid), func() {
 				if btn(T("io_up")) {
-					if parent := filepath.Dir(ioPickerDir); parent != ioPickerDir {
+					if ioPickerDir == ioComputerRoot {
+						// 已在「此电脑」顶层，无更上级 / already at the top-level "This PC" view; nothing above
+					} else if isDriveRoot(ioPickerDir) {
+						// 从驱动器根（如 D:\）上溯到「此电脑」，才能切换到其它盘（C:/E: 等）
+						// from a drive root (e.g. D:\) climb to "This PC" so other drives (C:, E:, …) become reachable
+						ioPickerDir = ioComputerRoot
+						ioPickerName = ""
+						ioPickerError = ""
+					} else if parent := filepath.Dir(ioPickerDir); parent != ioPickerDir {
 						ioPickerDir = parent
 						ioPickerName = ""
 						ioPickerError = ""
 					}
 				}
-			Filler(1)
-			// 诊断模式是「另存为」语义：输入框即输出 .zip 名，加标签明确，避免被误当成选源文件。
-			// Diagnostics is a "save as" dialog: the input is the output .zip name; the label
-			// makes that explicit so it isn't mistaken for picking a source file.
-			if ioPickerKind == "diag" {
-				Label(T("dlg_diag_saveas"), FontSize(12), TextColorVec(Th.TextSecondary))
-			}
-			const inW float32 = 240
+				Filler(1)
+				// 诊断模式是「另存为」语义：输入框即输出 .zip 名，加标签明确，避免被误当成选源文件。
+				// Diagnostics is a "save as" dialog: the input is the output .zip name; the label
+				// makes that explicit so it isn't mistaken for picking a source file.
+				if ioPickerKind == "diag" {
+					Label(T("dlg_diag_saveas"), FontSize(12), TextColorVec(Th.TextSecondary))
+				}
+				const inW float32 = 240
 				inCfg := TextInputConfigFromAttrs(DefaultTextInputAttrs())
 				inCfg.FontSize = 13
 				inCfg.MinWidth = 72
@@ -290,60 +352,78 @@ func ioPickerPopup() {
 				fillBg(Th.RowBgA), Corners(4), Clip), func() {
 				ScrollOnInput()
 				ScrollBars()
-			for _, e := range ioPickerCachedList(ioPickerDir) {
-				entry := e // 捕获循环变量，供点击回调使用
-				label := e.name
-				if e.isDir {
-					label += "/"
-				}
-				if ioPickerKind == "diag" {
-					// 纯「另存为」：列表仅作展示（显示将自动打包的日志），不可点击/悬停，
-					// 避免被误当成「勾选要导出的日志文件」——诊断包会全量收集所有 .log。
-					// Pure "save as": the list is display-only (shows the logs that will be
-					// bundled automatically), never clickable/hoverable, so it isn't mistaken
-					// for "tick which logs to export" — the bundle collects every .log anyway.
+				for _, e := range ioPickerCachedList(ioPickerDir) {
+					entry := e // 捕获循环变量，供点击回调使用
+					label := e.name
+					if e.isDir {
+						label += "/"
+					}
+					if ioPickerKind == "diag" {
+						// 纯「另存为」：列表仅作展示（显示将自动打包的日志），不可点击/悬停，
+						// 避免被误当成「勾选要导出的日志文件」——诊断包会全量收集所有 .log。
+						// Pure "save as": the list is display-only (shows the logs that will be
+						// bundled automatically), never clickable/hoverable, so it isn't mistaken
+						// for "tick which logs to export" — the bundle collects every .log anyway.
+						Container(Attrs(Row, Expand, CrossAlign(AlignMiddle), Pad2(4, 8), Gap(8),
+							fillBg(Th.PanelBg), NoClip), func() {
+							Label(label, TextColorVec(Th.TextSecondary))
+						})
+						continue
+					}
 					Container(Attrs(Row, Expand, CrossAlign(AlignMiddle), Pad2(4, 8), Gap(8),
 						fillBg(Th.PanelBg), NoClip), func() {
-						Label(label, TextColorVec(Th.TextSecondary))
-					})
-					continue
-				}
-				Container(Attrs(Row, Expand, CrossAlign(AlignMiddle), Pad2(4, 8), Gap(8),
-					fillBg(Th.PanelBg), NoClip), func() {
-					if IsHovered() {
-						ModAttrs(fillBg(Th.RowHoverBg))
-					}
-					if IsClicked() {
-						if entry.isDir {
-							ioPickerDir = filepath.Join(ioPickerDir, entry.name)
-							ioPickerName = ""
-							ioPickerError = ""
-						} else {
-							ioPickerName = entry.name
+						if IsHovered() {
+							ModAttrs(fillBg(Th.RowHoverBg))
 						}
-					}
-					Label(label)
-				})
-			}
+						if IsClicked() {
+							if entry.isDir {
+								if ioPickerDir == ioComputerRoot {
+									// 从「此电脑」点驱动器直接进入该盘根（不能用 Join，会拼出非法路径）
+									// from "This PC" clicking a drive enters that drive root directly (Join would make an invalid path)
+									ioPickerDir = entry.name
+								} else {
+									ioPickerDir = filepath.Join(ioPickerDir, entry.name)
+								}
+								ioPickerName = ""
+								ioPickerError = ""
+							} else {
+								ioPickerName = entry.name
+							}
+						}
+						Label(label)
+					})
+				}
 			})
 			// 错误提示（若有）。
 			// Error hint (when present).
 			if ioPickerError != "" {
 				Label(ioPickerError, TextColorVec(Th.StatusError))
 			}
-			// 底部按钮：取消（左）、确认（右，文案随模式：打开/保存）。
-			// Bottom buttons: cancel (left), confirm (right; label follows mode: Open/Save).
+			// 底部按钮：确认（左）、取消（右），二者之间留 8px 间距（与通用确认弹窗一致）；
+			// 确认文案随模式（打开/保存），「此电脑」虚拟根下无可选文件时禁用。
+			// Bottom buttons: confirm (left), cancel (right), with an 8px gap (matching the generic
+			// confirm dialog); the confirm label follows mode (Open/Save) and is disabled at the
+			// virtual "This PC" root where no file is selectable.
 			confirmLabel := T("io_open")
 			if ioPickerKind == "export" {
 				confirmLabel = T("io_save")
 			}
-			Container(Attrs(Row, Expand), func() {
+			Container(Attrs(Row, Expand, Gap(8)), func() {
 				Filler(1)
+				// 确认（左）：此电脑虚拟根下无文件可确认，禁用
+				// Confirm (left): disabled at the "This PC" root (no file to pick there).
+				if ioPickerDir == ioComputerRoot {
+					Container(Attrs(Row, CrossMid, Pad2(6, 14), Corners(4),
+						fillBg(Th.RowBgA), BorderColorVec(Th.PanelBorder), BorderWidth(1), NoClip), func() {
+						Label(confirmLabel, TextColorVec(Th.TextMuted))
+					})
+				} else if btn(confirmLabel) {
+					ioPickerConfirm()
+				}
+				// 取消（右）
+				// Cancel (right)
 				if btn(T("io_cancel")) {
 					ioPickerCancel()
-				}
-				if btn(confirmLabel) {
-					ioPickerConfirm()
 				}
 			})
 		})

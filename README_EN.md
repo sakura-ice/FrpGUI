@@ -124,12 +124,35 @@ The server settings and proxy rules all map to the standard `frpc.toml` format. 
 On first launch, if `frpc.toml` is not found, a default empty config is loaded (the top of the UI shows
 "Loaded: Default config"). See the `frpc.example.toml` template in the repo.
 
+### Import / Export config
+
+- **Export**: "save as" the current config to a `frpc.toml` file anywhere; export does **not** change the
+  currently loaded profile (it does not switch profiles).
+- **Import**: the target file is parsed first. A parse failure pops up an error; on success a **same-named**
+  profile is created under `profiles/` (`profiles/<filename>.toml`):
+  - frpc **running**: a "import succeeded" popup asks whether to **stop and switch to** the imported config;
+    you can cancel, in which case the new config stays in `profiles/` for a later manual switch.
+  - frpc **not running**: switch immediately and pop up "import succeeded".
+
 ### Start / Stop
 
 Clicking "Start" spawns the `frpc` child process (from the same directory or `PATH`) via `os/exec` and
 streams its stdout/stderr logs into the log panel in real time; "Stop" terminates that child by its exact
 PID. **The app only manages the frpc it started itself — it will never kill other frpc processes
 running on your machine.**
+
+### Startup on boot (Tools page)
+
+The "Tools" page has a "Startup on boot" toggle: when enabled, the app launches automatically at login
+(Windows writes a registry `Run` key, Linux writes a `~/.config/autostart` `.desktop`, macOS writes a
+`~/Library/LaunchAgents` plist).
+
+- The toggle state is **not** written to `settings.json`; instead it is read live from the OS's own
+  autostart entry — the OS is the source of truth, so the state stays correct after the app quits /
+  is reinstalled / moves to another drive, with no drift between "JSON says enabled" and "OS actually
+  doesn't".
+- The Tools page shows the current state (enabled / disabled) live, and clicking "Enable / Disable"
+  takes effect immediately.
 
 ---
 
@@ -201,6 +224,24 @@ program:
 - Fonts are enumerated dynamically from the system in the "Font" menu; you can restore "System Default"
   at any time.
 
+### Font policy: no bundled fonts
+
+FrpGUI **ships and embeds no font files** (Noto Sans included) to preserve the "single binary, zero
+dependency, small footprint" goal.
+
+- **Why no embedding**: a real measurement shows `go:embed` barely compresses TTFs — embedding the local
+  17.7 MB Noto Sans SC grew the binary by ~17 MB (compression ratio 1.001), i.e. "you pay roughly the raw
+  font size". Bundling the full Noto family to cover 800+ scripts would cost hundreds of MB, not worth it.
+  See [Development Pitfalls §21](docs/DEVELOPMENT_PITFALLS_EN.md#21-do-not-bundle-fonts-goembed-barely-compresses-ttf-measured-font-embed-cost) for the full measurement.
+- **How the app gets glyphs**: via Shirei's font subsystem plus an app-level "font fallback chain" that
+  enumerates 16 coverage fonts (Nirmala UI / Leelawadee UI / Microsoft JhengHei / Yu Gothic UI / Nyala /
+  Ebrima, etc.) as fallbacks to whatever fonts are already installed on the system — at zero size cost.
+- **A rare-script language shows boxes / blank?** If a language (Korean, Thai, Arabic, Devanagari, …)
+  renders as tofu or blank, your OS is missing the glyph font. **Install the corresponding font yourself**
+  (Windows: Settings → Fonts, or the Microsoft Store for the *Noto Sans* family or the OS-bundled
+  Korean/Thai/Arabic fonts; same idea on Linux/macOS), then **restart FrpGUI (or hit refresh in the Font
+  menu)** — it is picked up automatically via the fallback chain. No code change, no rebuild needed.
+
 ## Theming
 
 Colors are centralized as semantic roles under a single dimension — **theme** — and are drop-in, no code change.
@@ -258,7 +299,7 @@ FrpGUI/
 │   ├── filepicker.go              # Self-drawn pure-Go file picker (replaces sqweek/dialog)
 │   ├── confirm.go                 # Generic confirmation dialog
 │   ├── icon/                      # Icon assets (icon.png via go:embed; Windows resource_windows.syso)
-│   └── *_test.go                  # 15 test files (coverage gated by go test -race)
+│   └── *_test.go                  # 22 test files (coverage gated by go test -race; Go requires them co-located with the source — go build ignores them and they never enter the binary)
 ├── lang/                          # 16 language packs (zh-CN/zh-TW/en also embedded as built-in fallback + 13 others)
 ├── theme/                         # 6 color themes (blue/coffee/green/mint/orange/pink); minimal/dark built in
 ├── profiles/                      # Multi-config presets (runtime user data w/ plaintext tokens; gitignored)

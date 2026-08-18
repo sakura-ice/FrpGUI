@@ -28,6 +28,10 @@
 18. [Popup opened outside the render loop (hidden window + no frame scheduled)](#18-popup-opened-outside-the-render-loop-hidden-window--no-frame-scheduled)
 19. [Autostart uses per-user locations — no UAC/sudo prompt](#19-autostart-uses-per-user-locations--no-uacsudo-prompt)
 20. [Bare `go build` leaves a stray frpguiapp.exe in the repo root](#20-bare-go-build-leaves-a-stray-frpguiappexe-in-the-repo-root)
+21. [Do not bundle fonts: `go:embed` barely compresses TTF (measured font-embed cost)](#21-do-not-bundle-fonts-goembed-barely-compresses-ttf-measured-font-embed-cost)
+22. [Go test sources must live in the tested package's dir; don't create a top-level `test/` folder](#22-go-test-sources-must-live-in-the-tested-packages-dir-dont-create-a-top-level-test-folder)
+23. [Self-drawn file picker: Windows drive root `filepath.Dir` returns itself, cannot cross drives](#23-self-drawn-file-picker-windows-drive-root-filepathdir-returns-itself-cannot-cross-drives)
+24. [Import/export share the io result branch: export wrongly mutates the "loaded" config name](#24-importexport-share-the-io-result-branch-export-wrongly-mutates-the-loaded-config-name)
 
 ---
 
@@ -469,6 +473,95 @@ After every build or compile check, a `frpguiapp.exe` (on Windows) appears in th
 **Lesson**
 - On Windows, `go build <pkg>` without `-o` emits `<pkg-dir-name>.exe` in cwd; using it as a "compile check" leaves a leftover.
 - To verify compilation, prefer `go vet` (no binary emitted) or pass an explicit `-o` to a temp/ignored location.
+
+---
+
+## 21. Do not bundle fonts: `go:embed` barely compresses TTF (measured font-embed cost)
+
+**Symptom / question**
+Would "bundling one font" to fix missing glyphs for rare scripts bloat the binary by how much?
+
+**Measurement (standalone module)**
+In a standalone Go module, `//go:embed` a 17.77MB Noto Sans SC variable font from this machine:
+- Baseline exe: 1.60MB
+- After embedding: 18.55MB, +16.96MB
+- Compression ratio `delta/raw = 1.001` → **`go:embed` barely compresses TTF; the real cost ≈ the font file size.**
+
+**Implications**
+- A single font covers only one script region; bundling the whole Noto family to cover 800+ rare scripts would mean dozens of fonts (hundreds of MB) — not worth it.
+- FrpGUI is ~7.75MB today: embedding Noto Sans SC variable ≈ 24.7MB, a static single-weight ≈ 15.8–17.8MB, embedding only base Latin Noto adds just +0.1–1MB.
+- Embedding should be only a last-resort fallback, and prefer a static single weight (controllable size).
+
+**What we do (adopted)**
+- **Bundle no fonts at all.**
+- Missing glyphs fall back automatically through Shirei's font subsystem + an app-level "font fallback chain" (16 coverage fonts enumerated: Malgun Gothic for Korean / Leelawadee UI for Thai / Microsoft JhengHei for Traditional Chinese / Yu Gothic for Japanese / Ebrima·Nyala for Ethiopic / Nirmala UI for Indic, etc. — only those actually present on the system are used).
+- If a rare script still shows tofu/blank, ask the user to install the corresponding OS font (Noto Sans family / system Korean/Thai/Arabic fonts); a restart or a font-menu refresh auto-detects it — no code change or rebuild needed.
+- See README "Font policy: no bundled fonts" and Pitfall #13 (font/language hot-reload design).
+
+**Lesson**
+- Before "bundling an asset", measure the embed compression ratio first; TTF/font assets embed with almost no compression, cost ≈ original file size.
+- Don't blindly bundle a whole font family "to prevent missing glyphs"; prefer the system-font fallback chain.
+
+---
+
+## 22. Go test sources must live in the tested package's dir; don't create a top-level `test/` folder
+
+**Symptom / question**
+Wanted to move all "test-running sources" into one `test/` folder, separate from business code, for tidiness.
+
+**Root cause / constraint**
+- Go's `*_test.go` **must sit in the same directory as its package** for `go test` to find it; but `go build` **ignores** `*_test.go` automatically, so it never enters the binary.
+- Therefore "same directory as source" satisfies both test discovery and clean releases — it *is* Go's official "unified location".
+- Moving tests to a standalone top-level `test/` dir means either `go test ./...` can't find them, or you're forced into a separate module (messier, with its own `go.mod`).
+
+**Our approach**
+- Unified test location = inside the tested package: `cmd/frpguiapp/*_test.go` (22 files) + `tools/sbom_test.go`.
+- Deleted the repo-root `test/` (it was a standalone module for the "font-embed size" measurement — a one-off verification script; leaving it around is just noise and misleads others into thinking it's the standard test location).
+
+**Aside: verification-command pitfall**
+- Run `gofmt`/`go vet`/`go test` with the **`go` on PATH**; don't mistake another language's binary path (e.g. a python interpreter path) for `go`, or the command never actually runs.
+- Piping into `... | head` etc. can mask an upstream failure (the pipe succeeds) and make `&& echo "OK"` lie. To confirm a real pass, check the command's own exit code (`${PIPESTATUS[0]}` or run stages separately), not the trailing echo.
+
+**Lesson**
+- In Go, the "unified test location" is **inside the package dir**, not a separate top-level `test/`.
+- If a one-off verification script is a standalone module, delete it once done; don't leave it in the repo root long-term.
+- Make sure verification/test commands use the real `go` and check the real exit code — don't trust a piped echo.
+
+---
+
+## 23. Self-drawn file picker: Windows drive root `filepath.Dir` returns itself, cannot cross drives
+
+**Symptom**
+In the import-config dialog, when the app lives on drive D, clicking "Up" at the `D:\` root cannot return to "This PC" — you can only pick files from D:, never from C: / E:.
+
+**Root cause**
+The self-drawn file picker computed "Up" with `filepath.Dir(dir)`. On a Windows drive root, `filepath.Dir("D:\\")` returns `"D:\\"` **itself** (the drive root is treated as a volume name, and `Dir` considers it already at the top), so `parent != ioPickerDir` is forever false, locking upward navigation inside the current drive.
+
+**Fix**
+Introduced a virtual-root sentinel `ioComputerRoot = "::computer::"` plus an `isDriveRoot()` check:
+- Clicking "Up" at a drive root jumps to the "This PC" virtual root, listing all available logical drives (`windowsDrives()` in `filepicker_windows.go`, enumerated via `syscall.NewLazyDLL("kernel32").GetLogicalDrives` bitmask — empty floppy/CD drives won't hang it);
+- Clicking a drive in the list enters that drive's root (e.g. `C:\`, `E:\`), enabling cross-drive selection;
+- At the virtual root the current-directory line shows the localized "This PC" label (`io_computer`, added to all 19 language packs); the Open/Save button is disabled there (no file to export), with a guard preventing a filename from being joined onto the sentinel path into an illegal file;
+- Non-Windows platforms keep a stub in `filepicker_other.go` (drive enumeration is a Windows concept; behavior unchanged).
+
+**Lesson**
+When building "Up" navigation for a self-drawn file picker, **do not rely on `filepath.Dir` at the drive root / root directory** — above the drive root there is still the "This PC / drive list" layer, which must be modeled explicitly (virtual root + drive enumeration). Otherwise `filepath.Dir`'s "at top, return self" behavior traps you inside a single drive.
+
+---
+
+## 24. Import/export share the io result branch: export wrongly mutates the "loaded" config name
+
+**Symptom**
+After exporting a config, the control panel's "Loaded:" was changed to the just-exported file name, misleading the user into thinking the active config profile had been switched to the exported one.
+
+**Root cause**
+In `handlers.go`, import and export shared one result-callback branch; the export branch wrongly wrote `appState.cfgName = filepath.Base(p)`, conflating "the active loaded config name" with "the most recently exported path name". But export is "save as" and should not change the active profile.
+
+**Fix**
+Removed that `appState.cfgName = ...` line from the export branch. Export now only logs a `log_exported` entry (with the full path) and never touches `cfgName` (maintained by startup load / import / profile switch). Also dropped the now-unused `path/filepath` import.
+
+**Lesson**
+"Import = load a file and make it the active profile" and "Export = save as, without changing the active profile" have opposite semantics. When they share one result callback, **branch by action** and never mutate "current config / loaded" state inside the export branch.
 
 ---
 

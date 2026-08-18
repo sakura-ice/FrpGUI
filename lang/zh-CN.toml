@@ -259,3 +259,9 @@ confirm_msg_clear_all = "此操作将清空全部预设中的 token/密码等敏
 # file picker traversal error (phase 4 fix)
 io_error_traversal = "路径非法：文件名不能包含目录跳转"
 status_save_failed = "保存失败：%s"     # 同时写入日志
+
+io_computer = "此电脑"
+info_title = "提示"
+import_running_prompt = "配置「%s」已导入成功。是否停止 frpc 并切换到该配置？"
+import_idle_success = "导入成功，已切换到配置「%s」。"
+import_overwrite = "配置「%s」已存在，已用导入内容覆盖。"

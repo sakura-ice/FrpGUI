@@ -20,9 +20,10 @@ import (
 // 确认弹窗状态（主线程读写，无需加锁）。
 // Confirm-dialog state (read/written on the main thread; no lock needed).
 var (
-	confirmOpen bool
-	confirmMsg  string
-	confirmOK   func()
+	confirmOpen     bool
+	confirmMsg      string
+	confirmOK       func()
+	confirmInfoOnly bool // true = 仅「确定」的信息提示框（成功/错误），无取消按钮
 )
 
 // openConfirm 打开确认弹窗：显示 msg 与「确定/取消」按钮；点击确定执行 onOK。
@@ -30,6 +31,18 @@ var (
 func openConfirm(msg string, onOK func()) {
 	confirmMsg = msg
 	confirmOK = onOK
+	confirmInfoOnly = false
+	confirmOpen = true
+}
+
+// openInfo 打开仅含「确定」的信息提示弹窗（成功/错误提示，无取消按钮）。
+// 用于导入成功/失败这类纯提示场景：标题显示 info_title，点击「确定」关闭。
+// openInfo opens an OK-only notice popup (success/error notice; no Cancel). Used for
+// pure notifications like import success/failure: it shows info_title and closes on OK.
+func openInfo(msg string) {
+	confirmMsg = msg
+	confirmOK = nil
+	confirmInfoOnly = true
 	confirmOpen = true
 }
 
@@ -65,7 +78,13 @@ func confirmPopup() {
 		attrs = append(attrs, uiFontAttrs()...)
 		Container(Attrs(attrs...), func() {
 			ModAttrs(FloatVec(Vec2{(winW - boxW) / 2, (winH - boxH) / 2}))
-			Label(T("confirm_title"), FontWeight(WeightBold), FontSize(16))
+			// 信息模式（成功/错误提示）用 info_title，确认模式用 confirm_title。
+			// Info mode (success/error notice) uses info_title; confirm mode uses confirm_title.
+			title := T("confirm_title")
+			if confirmInfoOnly {
+				title = T("info_title")
+			}
+			Label(title, FontWeight(WeightBold), FontSize(16))
 			Label(confirmMsg, TextColorVec(Th.TextSecondary))
 			Filler(1)
 			// 按钮区：确认在左、取消在右，二者之间留 8px 间距（Row 的 Gap），整组右对齐。
@@ -73,6 +92,14 @@ func confirmPopup() {
 			// (Row Gap); the group is right-aligned.
 			Container(Attrs(Row, Expand, Gap(8)), func() {
 				Filler(1)
+				if confirmInfoOnly {
+					// 信息提示：仅「确定」按钮，点击即关闭。
+					// Info notice: only an OK button; click to close.
+					if btn(T("confirm_ok")) {
+						confirmOpen = false
+					}
+					return
+				}
 				if btn(T("confirm_ok")) {
 					confirmOpen = false
 					if confirmOK != nil {

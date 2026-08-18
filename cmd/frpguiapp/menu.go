@@ -205,6 +205,19 @@ func menuItemRow(label string, onClick func()) {
 		}
 		if IsClicked() {
 			onClick()
+			// 点击任意菜单项后，清偿式清除下拉的激活键与展开态。
+			// 否则 activeKey 会残留为当前菜单标题：关掉子弹窗（字体/关于）或
+			// 选中某主题/语言后，再次点击同一触发按钮会误入「收起」分支
+			// （把本已关闭的状态再关一次，表现为「第一次点击没反应」），
+			// 需点第三次才真正展开。子弹窗（字体/关于）的处理函数只置了
+			// open=false，未清 activeKey，故必须在此统一清偿。
+			// Clear the dropdown's active key and open flag after any item click.
+			// Without this, activeKey stays equal to the current menu title, so
+			// re-clicking the SAME trigger after closing a sub-popup (font/about)
+			// or picking a theme/language hits the "collapse" branch (a no-op when
+			// already closed) and only the third click re-opens it.
+			_mbState.open = false
+			_mbState.activeKey = ""
 		}
 		Label(label)
 	})

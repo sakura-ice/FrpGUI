@@ -107,9 +107,23 @@ go build -ldflags="-s -w" -o FrpGUI ./cmd/frpguiapp
 
 首次启动若找不到 `frpc.toml`，会载入默认空配置（界面顶部显示「已加载：默认配置」）。可参考仓库内的 `frpc.example.toml` 模板。
 
+### 导入 / 导出配置
+
+- **导出**：把当前配置「另存为」一个 `frpc.toml` 文件到任意位置；导出**不会改变**当前已加载的预设（不会切换档案）。
+- **导入**：先解析目标文件。解析失败会弹窗提示错误；解析成功则在 `profiles/` 下创建**同名**预设（`profiles/<文件名>.toml`）：
+  - frpc **正在运行**：弹窗提示「导入成功」，并询问是否**停止并切换到**新导入的配置；可取消，取消后新配置仍保留在 `profiles/` 供后续手动切换。
+  - frpc **未运行**：直接切换并弹窗提示「导入成功」。
+
 ### 启动 / 停止
 
 点击「启动」会通过 `os/exec` 拉起同目录（或 PATH 中）的 `frpc` 子进程，并实时捕获其 stdout/stderr 日志到界面日志区；「停止」按 PID 精确终止该子进程。**程序只管理自己启动的 frpc，不会误杀你机器上其它正在运行的 frpc。**
+
+### 开机自启（工具页）
+
+「工具」页提供「开机自启」开关：启用后登录系统时自动启动（Windows 写注册表 `Run` 键、Linux 写 `~/.config/autostart` 的 `.desktop`、macOS 写 `~/Library/LaunchAgents` 的 plist）。
+
+- 开关状态**不写入** `settings.json`，而是实时读取操作系统自身的开机项——真相源就是系统，程序退出 / 重装 / 换盘后状态依然正确，也不会出现「JSON 说已启用、系统实际未启用」的漂移。
+- 工具页实时显示当前状态（启用 / 禁用），点击「启用 / 禁用」立即生效。
 
 ---
 
@@ -159,6 +173,14 @@ go build -ldflags="-s -w" -o FrpGUI ./cmd/frpguiapp
 - **语言菜单顺序**：固定把 `zh-CN` → `zh-TW` → `en` 排在菜单最前，其余语言（内嵌或磁盘）统一按字母升序跟在后面，顺序稳定、便于查找。
 - **默认启用语言**：优先使用用户已持久化的选择；若无，则按操作系统界面语言（`detectOSLang` 依次看 `LC_ALL`/`LC_MESSAGES`/`LANG` 与 Windows `GetUserPreferredUILanguages`）推断，命中可用语言包即用；**都未命中则默认回退英文（`en`）兜底**，保证初次启动总有可读界面。
 - 字体在「字体」菜单中动态枚举系统字体选择，可随时恢复「系统默认」。
+
+### 字体策略：不内置任何字体
+
+FrpGUI **不打包、不内嵌**任何字体文件（包括 Noto Sans 等），以守住「单一二进制、零依赖、体积小」的初衷。
+
+- **为什么不内嵌**：实测表明 `go:embed` 对 TTF 几乎不压缩——嵌入本机 17.7MB 的 Noto Sans SC，二进制仅增约 17MB（压缩比 1.001），即「实付 ≈ 字体文件大小」。要内嵌整族 Noto 覆盖 800+ 语种需数百 MB，得不偿失。详细实测见[开发踩坑文档 §21](docs/DEVELOPMENT_PITFALLS.md#21-字体不内嵌goembed-对-ttf-几乎不压缩字体嵌入体积实测)。
+- **程序怎么取字形**：通过 Shirei 的字体子系统 + 应用层「字体回退链」自动回退——已枚举 16 个覆盖字体（Nirmala UI / Leelawadee UI / Microsoft JhengHei / Yu Gothic UI / Nyala / Ebrima 等），把系统已安装的字体作为兜底，零体积代价。
+- **冷门语种显示不出来怎么办**：若某语言（如韩文、泰文、阿拉伯文、天城文等）出现方块或空白，说明你的系统缺少对应字形字体。**请自行在操作系统安装相应字体**（Windows：设置 → 字体，或从 Microsoft Store 安装 *Noto Sans* 系列、或系统自带的韩文/泰文/阿拉伯字体；Linux/macOS 同理），**安装后重启 FrpGUI（或点「字体」菜单里的刷新）即可自动识别并回退显示**。无需修改程序、无需重编译。
 
 ## 主题配色
 
@@ -225,7 +247,7 @@ FrpGUI/
 │   ├── filepicker.go              # 自绘纯 Go 文件选择弹窗（替代 sqweek/dialog）
 │   ├── confirm.go                 # 通用确认弹窗
 │   ├── icon/                      # 图标源（icon.png 经 go:embed；Windows 资源 resource_windows.syso）
-│   └── *_test.go                  # 15 个测试文件（覆盖率门禁 go test -race）
+│   └── *_test.go                  # 22 个测试文件（覆盖率门禁 go test -race；Go 要求与源码同目录，go build 自动忽略、不进二进制）
 ├── lang/                          # 16 份语言包（zh-CN/zh-TW/en 亦内嵌进二进制作兜底 + 13 种其它语言）
 ├── theme/                         # 6 份彩色主题（blue/coffee/green/mint/orange/pink）；minimal/dark 为内置
 ├── profiles/                      # 多配置预设（运行期用户数据，含明文 Token，已被 .gitignore 排除，不入库）
