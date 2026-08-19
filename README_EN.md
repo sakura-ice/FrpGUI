@@ -12,6 +12,9 @@
 - **License**: MIT License — FrpGUI's own code is released under MIT; all referenced frameworks and third-party components are used in compliance with their respective licenses, with attributions bundled (see [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md))
 - **Upstream**: [frp (fatedier/frp)](https://github.com/fatedier/frp) · Docs <https://gofrp.org>
 - **Version**: v1.0
+- **Repository**:
+  - Gitee: <https://gitee.com/kuriyama-mirai/frp-gui>
+  - GitHub: <https://github.com/sakura-ice/FrpGUI>
 
 ---
 

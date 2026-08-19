@@ -10,6 +10,9 @@
 - **开源协议**：MIT License — FrpGUI 自身代码以 MIT 发布；所引用的框架与第三方组件均按其各自许可证合规使用，并随附归因（详见 [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md)）
 - **上游项目**：[frp (fatedier/frp)](https://github.com/fatedier/frp) · 官方文档 <https://gofrp.org>
 - **版本**：v1.0
+- **项目地址**：
+  - Gitee：<https://gitee.com/kuriyama-mirai/frp-gui>
+  - GitHub：<https://github.com/sakura-ice/FrpGUI>
 
 ---
 
