@@ -266,3 +266,10 @@ import_running_prompt = "配置「%s」已导入成功。是否停止 frpc 并�
 import_idle_success = "导入成功，已切换到配置「%s」。"
 import_overwrite = "配置「%s」已存在，已用导入内容覆盖。"
 frpc_missing = "未找到 frpc 可执行文件（请放在程序目录或子目录，或加入 PATH）"
+
+frpc_already_active = "frpc 正在启动或已在运行"
+frpc_not_running = "frpc 未运行"
+log_frpc_exited = "frpc 已退出：%s"
+log_frpc_stop_signal = "已发送停止信号"
+log_render_error = "界面渲染异常：%s"
+ui_render_error = "界面渲染出错（已记录到日志）。请重启程序。"

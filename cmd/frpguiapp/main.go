@@ -205,7 +205,7 @@ func main() {
 	app.Run(func() {
 		if framePanic.Load() {
 			Container(Attrs(Row, Expand, CrossMid, Pad(20)), func() {
-				Label("界面渲染出错（已记录到日志）。请重启程序。")
+				Label(T("ui_render_error"))
 			})
 			return
 		}
@@ -219,7 +219,7 @@ func main() {
 				// crash the whole app; setting the frame-error state and skipping the frame
 				// is enough).
 				writeCrashLog("RootView", r)
-				pushAppLogErr("界面渲染异常：" + fmt.Sprint(r))
+				pushAppLogErr(Tf("log_render_error", fmt.Sprint(r)))
 			}
 		}()
 		RootView()

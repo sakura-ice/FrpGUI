@@ -126,7 +126,11 @@ func startFrpc() {
 	markCfgClean()
 	pushAppLog(T("log_starting"))
 	if err := frpc.Start(configPath); err != nil {
-		pushAppLogErr(Tf("log_start_failed", err.Error()))
+		if errors.Is(err, errFrpcActive) {
+			pushAppLogErr(T("frpc_already_active"))
+		} else {
+			pushAppLogErr(Tf("log_start_failed", err.Error()))
+		}
 	}
 }
 

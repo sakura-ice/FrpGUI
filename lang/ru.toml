@@ -246,3 +246,10 @@ import_running_prompt = "Config \"%s\" imported successfully. Stop frpc and swit
 import_idle_success = "Imported successfully and switched to config \"%s\"."
 import_overwrite = "Config \"%s\" already existed and was overwritten with the imported content."
 frpc_missing = "исполняемый файл frpc не найден (поместите его в каталог программы или вложенную папку либо добавьте в PATH)"
+
+frpc_already_active = "frpc уже запускается или уже запущен"
+frpc_not_running = "frpc не запущен"
+log_frpc_exited = "frpc завершён: %s"
+log_frpc_stop_signal = "Сигнал остановки отправлен"
+log_render_error = "Ошибка отрисовки: %s"
+ui_render_error = "Ошибка отрисовки интерфейса (записано в журнал). Перезапустите программу."

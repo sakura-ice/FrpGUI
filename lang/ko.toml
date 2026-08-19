@@ -246,3 +246,10 @@ import_running_prompt = "Config \"%s\" imported successfully. Stop frpc and swit
 import_idle_success = "Imported successfully and switched to config \"%s\"."
 import_overwrite = "Config \"%s\" already existed and was overwritten with the imported content."
 frpc_missing = "frpc 실행 파일을 찾을 수 없습니다(프로그램 디렉터리나 하위 폴더에 두거나 PATH에 추가하세요)"
+
+frpc_already_active = "frpc 이(가) 이미 시작 중이거나 실행 중입니다"
+frpc_not_running = "frpc 이(가) 실행 중이 아닙니다"
+log_frpc_exited = "frpc 종료됨: %s"
+log_frpc_stop_signal = "정지 신호를 보냈습니다"
+log_render_error = "렌더링 예외: %s"
+ui_render_error = "UI 렌더링 오류가 발생했습니다(로그에 기록됨). 프로그램을 다시 시작하세요."

@@ -30,6 +30,7 @@
 package main
 
 import (
+	"errors"
 	"syscall"
 	"time"
 	"unsafe"
@@ -294,7 +295,11 @@ func restoreMainWindow() {
 func toggleFrpc() {
 	if frpc.IsRunning() {
 		if err := frpc.Stop(); err != nil {
-			pushAppLogErr(Tf("log_op_failed", err.Error()))
+			if errors.Is(err, errFrpcNotRunning) {
+				pushAppLogErr(T("frpc_not_running"))
+			} else {
+				pushAppLogErr(Tf("log_op_failed", err.Error()))
+			}
 		}
 	} else {
 		startFrpc()

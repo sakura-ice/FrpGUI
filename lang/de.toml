@@ -247,3 +247,10 @@ import_running_prompt = "Config \"%s\" imported successfully. Stop frpc and swit
 import_idle_success = "Imported successfully and switched to config \"%s\"."
 import_overwrite = "Config \"%s\" already existed and was overwritten with the imported content."
 frpc_missing = "frpc-Programmdatei nicht gefunden (legen Sie sie im Programmverzeichnis oder einem Unterordner ab oder fügen Sie sie zum PATH hinzu)"
+
+frpc_already_active = "frpc wird bereits gestartet oder läuft schon"
+frpc_not_running = "frpc wird nicht ausgeführt"
+log_frpc_exited = "frpc beendet: %s"
+log_frpc_stop_signal = "Stopp-Signal gesendet"
+log_render_error = "Render-Ausnahme: %s"
+ui_render_error = "UI-Render-Fehler (protokolliert). Bitte starten Sie das Programm neu."

@@ -246,3 +246,10 @@ import_running_prompt = "Config \"%s\" imported successfully. Stop frpc and swit
 import_idle_success = "Imported successfully and switched to config \"%s\"."
 import_overwrite = "Config \"%s\" already existed and was overwritten with the imported content."
 frpc_missing = "frpc の実行ファイルが見つかりません（プログラムのディレクトリかサブフォルダに配置するか、PATH に追加してください）"
+
+frpc_already_active = "frpc は起動中、またはすでに実行中です"
+frpc_not_running = "frpc は実行されていません"
+log_frpc_exited = "frpc が終了しました: %s"
+log_frpc_stop_signal = "停止シグナルを送信しました"
+log_render_error = "描画例外: %s"
+ui_render_error = "UI の描画エラーが発生しました（ログに記録済み）。プログラムを再起動してください。"

@@ -48,6 +48,18 @@ func newFrpcManager() *FrpcManager {
 // translated instead of being baked into the error string.
 var errFrpcNotFound = errors.New("frpc executable not found")
 
+// errFrpcActive 是 Start 在「正在启动或已在运行 / 已运行」时返回的中性哨兵错误，由调用方
+// 取 T("frpc_already_active") 本地化；不携带任何面向用户的中文文案。
+// errFrpcActive is the neutral sentinel returned by Start when frpc is already starting/running;
+// callers render T("frpc_already_active") so the message stays localized.
+var errFrpcActive = errors.New("frpc already active")
+
+// errFrpcNotRunning 是 Stop 在 frpc 未运行时返回的中性哨兵错误，由调用方取 T("frpc_not_running")
+// 本地化；不携带任何面向用户的中文文案。
+// errFrpcNotRunning is the neutral sentinel returned by Stop when frpc is not running; callers
+// render T("frpc_not_running") so the message stays localized.
+var errFrpcNotRunning = errors.New("frpc not running")
+
 // findFrpc 定位 frpc 可执行文件：优先程序所在目录，其次其一层子目录（兼容解压到 frp_xxx
 // 文件夹的场景），最后回退 PATH。注意：搜索根取「程序所在目录」而非当前工作目录——从 GUI /
 // 启动器（.app、桌面快捷方式）打开时 CWD 往往不是程序目录，依赖 CWD 会让 frpc 找不到。
@@ -112,14 +124,14 @@ func findFrpcInDir(dir string) (string, error) {
 // used to spawn two frpc processes, the latter overwriting m.cmd and orphaning the former).
 func (m *FrpcManager) Start(configPath string) error {
 	if !atomic.CompareAndSwapInt32(&m.starting, 0, 1) {
-		return fmt.Errorf("frpc 正在启动或已在运行")
+		return fmt.Errorf("%w", errFrpcActive)
 	}
 	defer atomic.StoreInt32(&m.starting, 0)
 
 	m.mu.Lock()
 	if m.running {
 		m.mu.Unlock()
-		return fmt.Errorf("frpc 已在运行")
+		return fmt.Errorf("%w", errFrpcActive)
 	}
 	m.mu.Unlock()
 
@@ -199,7 +211,7 @@ func (m *FrpcManager) Start(configPath string) error {
 			// Non-zero exit: a user-initiated stop (Kill is always non-zero on Windows)
 			// collapses to "stopped"; anything else is a crash/abnormal exit → "conn_failed".
 			// The log still records the raw exit error verbatim for troubleshooting.
-			m.appendLog("frpc 已退出：" + err.Error())
+			m.appendLog(Tf("log_frpc_exited", err.Error()))
 		}
 		m.setStatus(exitStatus(err, stopping), "")
 	}()
@@ -250,7 +262,7 @@ func (m *FrpcManager) Stop() error {
 	}
 	m.mu.Unlock()
 	if !running || cmd == nil || cmd.Process == nil {
-		return fmt.Errorf("frpc 未运行")
+		return fmt.Errorf("%w", errFrpcNotRunning)
 	}
 	// 优先优雅退出（SIGTERM / 平台等价方式），失败再强杀；具体策略见 stop_{windows,other}.go。
 	// Prefer a graceful stop (SIGTERM / platform equivalent), falling back to a hard kill;
@@ -258,7 +270,7 @@ func (m *FrpcManager) Stop() error {
 	if err := stopProcess(cmd); err != nil {
 		return err
 	}
-	m.appendLog("已发送停止信号")
+	m.appendLog(T("log_frpc_stop_signal"))
 	return nil
 }
 
