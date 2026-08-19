@@ -72,6 +72,40 @@ points are:
 
 ---
 
+## Screenshots
+
+> The following screenshots are taken on Windows and show the main FrpGUI interfaces.
+
+### Server Configuration
+
+![Server Configuration Interface](docs/imgs/ServerConfigurationInterface.png)
+
+### Proxy Configuration
+
+![Proxy Configuration Interface](docs/imgs/ProxiesConfigurationInterface.png)
+
+### Tools Page
+
+![Tools Interface](docs/imgs/ToolsInterface.png)
+
+### Logs Page
+
+![Logs Interface](docs/imgs/LogsInterface.png)
+
+### Theme Color Selection
+
+![Theme Color Selection](docs/imgs/ThemeColorSelection.png)
+
+### Font Selection
+
+![Font Selection Interface](docs/imgs/FontSelectionInterface.png)
+
+### Language Selection
+
+![Language Selection](docs/imgs/LanguageSelection.png)
+
+---
+
 ## Build from source
 
 Requires Go 1.25+ (verified with Go 1.26.x).
