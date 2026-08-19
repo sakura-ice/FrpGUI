@@ -62,5 +62,8 @@ coverage.html
 sbom.json
 checksums.sha256
 
+# ===== Windows 图标资源临时备份（386 切换时瞬时生成，非源、不入库） =====
+cmd/frpguiapp/resource_windows.syso.bak
+
 # ===== WorkBuddy 项目数据（不入库） =====
 .workbuddy/

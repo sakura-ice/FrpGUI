@@ -7,6 +7,7 @@
 //	go run ./tools                 # 按当前系统构建 / build for the host OS (amd64)
 //	go run ./tools windows         # 交叉构建 Windows/amd64 (FrpGUI.exe)
 //	go run ./tools windows arm64   # 交叉构建 Windows/arm64（指定架构）
+//	go run ./tools windows 386     # 交叉构建 Windows/386（指定架构，临时切换 386 图标资源）
 //	go run ./tools linux           # 交叉构建 Linux/amd64
 //	go run ./tools linux 386       # 交叉构建 Linux/386（指定架构）
 //	go run ./tools all             # 构建 Windows+Linux 的全部架构 (amd64/arm64/386)
@@ -248,6 +249,37 @@ func buildOne(goos, goarch string) error {
 	if goos == "windows" {
 		out += ".exe"
 	}
+
+	// Windows 图标资源按架构区分：amd64/arm64 复用常驻的 resource_windows.syso（由 amd64
+	// 生成、arm64 链接器兼容），而 386 必须改用 386 专用资源，否则链接报
+	// unknown relocation type 3。由于 Go 会链接包目录下的所有 *.syso（不按架构过滤），
+	// 386 构建前需把 amd64 资源临时移走、放置 386 资源，构建后还原，杜绝两个不匹配架构
+	// 的 .syso 同时出现导致链接失败。
+	var sysoRestore func()
+	if goos == "windows" && goarch == "386" {
+		pkgDir := "cmd/frpguiapp"
+		amdSyso := filepath.Join(pkgDir, "resource_windows.syso")
+		bak := amdSyso + ".bak"
+		if _, err := os.Stat(amdSyso); err == nil {
+			if err := os.Rename(amdSyso, bak); err != nil {
+				return fmt.Errorf("暂存 amd64 图标资源失败 / backup amd64 icon failed: %w", err)
+			}
+		}
+		src386 := filepath.Join(pkgDir, "resource_windows_386.coff")
+		if err := copyFile(src386, amdSyso); err != nil {
+			_ = os.Rename(bak, amdSyso)
+			return fmt.Errorf("复制 386 图标资源失败 / copy 386 icon failed: %w", err)
+		}
+		sysoRestore = func() {
+			_ = os.Remove(amdSyso)
+			if _, err := os.Stat(bak); err == nil {
+				_ = os.Rename(bak, amdSyso)
+			}
+		}
+	}
+	if sysoRestore != nil {
+		defer sysoRestore()
+	}
 	// -s -w 去除符号表/调试信息；-H windowsgui 仅 Windows 隐藏控制台。
 	// -trimpath 是 go build 自身标志（非链接器标志），必须单独传，否则链接器会报
 	// 「flag provided but not defined: -trimpath」导致构建失败。
@@ -316,10 +348,10 @@ func main() {
 	// 编译前先把三套兜底语言包同步进内嵌目录（只需一次，保证 embed 与仓库根 lang/ 一致）。
 	syncBuiltinLangs()
 
-	// all：尝试 Windows + Linux 的全部受支持架构（amd64 / arm64 / 386）；单架构失败仅
-	// 跳过并记录、不中断其余（例如 Windows/386 受限于 amd64 专用图标资源 resource_windows.syso，
-	// 链接 386 二进制会报 unknown relocation type）。macOS 因 cocoabackend 走 cgo 需在本机
-	// 构建，不在本机交叉，故不在此列出。
+	// all：构建 Windows + Linux 的全部受支持架构（amd64 / arm64 / 386）；单架构失败仅
+	// 跳过并记录、不中断其余。Windows/386 现已支持（构建时由 buildOne 临时切换 386 专用
+	// 图标资源 resource_windows_386.coff）。macOS 因 cocoabackend 走 cgo 需在本机构建，
+	// 不在本机交叉，故不在此列出。
 	if target == "all" {
 		for _, goos := range []string{"windows", "linux"} {
 			for _, a := range []string{"amd64", "arm64", "386"} {
