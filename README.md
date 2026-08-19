@@ -7,7 +7,7 @@
 ![语言](https://img.shields.io/badge/UI-Go%20%2B%20Shirei-orange)
 
 - **作者**：Mirai
-- **开源协议**：MIT License
+- **开源协议**：MIT License — FrpGUI 自身代码以 MIT 发布；所引用的框架与第三方组件均按其各自许可证合规使用，并随附归因（详见 [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md)）
 - **上游项目**：[frp (fatedier/frp)](https://github.com/fatedier/frp) · 官方文档 <https://gofrp.org>
 - **版本**：v1.0
 
@@ -284,4 +284,4 @@ FrpGUI/
 
 ## 许可证
 
-[MIT License](LICENSE) © 2026 Mirai. FrpGUI 是 frp 生态的第三方图形化工具，遵循 frp 的开源精神。
+[MIT License](LICENSE) © 2026 Mirai. FrpGUI 是 frp 生态的第三方图形化工具，遵循 frp 的开源精神。第三方组件的许可证与归因详见 [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md)。

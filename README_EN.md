@@ -9,7 +9,7 @@
 ![UI](https://img.shields.io/badge/UI-Go%20%2B%20Shirei-orange)
 
 - **Author**: Mirai
-- **License**: MIT License
+- **License**: MIT License — FrpGUI's own code is released under MIT; all referenced frameworks and third-party components are used in compliance with their respective licenses, with attributions bundled (see [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md))
 - **Upstream**: [frp (fatedier/frp)](https://github.com/fatedier/frp) · Docs <https://gofrp.org>
 - **Version**: v1.0
 
@@ -347,4 +347,5 @@ FrpGUI/
 ## License
 
 [MIT License](LICENSE) © 2026 Mirai. FrpGUI is a third-party graphical tool in the frp ecosystem,
-following frp's open-source spirit.
+following frp's open-source spirit. Licenses and attributions for third-party components are listed
+in [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md).
