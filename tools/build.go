@@ -4,10 +4,13 @@
 // build.go：跨平台构建助手（纯 Go，无外部依赖、无 cgo）。
 // 用法 / Usage:
 //
-//	go run ./tools                 # 按当前系统构建 / build for the host OS
-//	go run ./tools windows         # 交叉构建 Windows (FrpGUI.exe)
-//	go run ./tools linux           # 交叉构建 Linux
-//	go run ./tools darwin          # 交叉构建 macOS
+//	go run ./tools                 # 按当前系统构建 / build for the host OS (amd64)
+//	go run ./tools windows         # 交叉构建 Windows/amd64 (FrpGUI.exe)
+//	go run ./tools windows arm64   # 交叉构建 Windows/arm64（指定架构）
+//	go run ./tools linux           # 交叉构建 Linux/amd64
+//	go run ./tools linux 386       # 交叉构建 Linux/386（指定架构）
+//	go run ./tools all             # 构建 Windows+Linux 的全部架构 (amd64/arm64/386)
+//	go run ./tools darwin          # 交叉构建 macOS（需本机 CGO_ENABLED=1，见下）
 //	go run ./tools sha256          # 仅重算 build/checksums.sha256（签名后调用）
 //
 // 除 macOS（cocoabackend 经 AppKit 走 cgo，须 CGO_ENABLED=1）外，其余目标 CGO_ENABLED=0
@@ -216,55 +219,30 @@ func writeChecksums() {
 	fmt.Printf("已生成校验和 / checksums: %s (%d 个产物)\n", out, len(files))
 }
 
-func main() {
-	target := ""
-	if len(os.Args) > 1 {
-		target = os.Args[1]
+// validArch 返回该 GOARCH 是否为本机可交叉编译的受支持架构（纯 Go 后端）。
+// validArch reports whether the given GOARCH is a supported, cgo-free cross-compile target.
+func validArch(a string) bool {
+	switch a {
+	case "amd64", "arm64", "386":
+		return true
 	}
-	// sbom 子命令走独立的 SBOM 生成逻辑（见 sbom.go），不参与交叉构建。
-	// The sbom subcommand delegates to the SBOM generator (sbom.go), not the cross-build.
-	if target == "sbom" {
-		out := "sbom.json"
-		if len(os.Args) > 2 {
-			out = os.Args[2]
-		}
-		if err := runSBOM(out); err != nil {
-			fmt.Fprintf(os.Stderr, "SBOM 生成失败 / SBOM failed: %v\n", err)
-			os.Exit(1)
-		}
-		return
-	}
-	// sha256 / checksum 子命令：仅重算 build/checksums.sha256（CI 签名后调用），不触发构建。
-	// The sha256 / checksum subcommand only re-emits build/checksums.sha256 (used after CI
-	// signing); it does not trigger a build.
-	if target == "sha256" || target == "checksum" {
-		writeChecksums()
-		return
-	}
-	goos := target
-	if goos == "" {
-		goos = runtime.GOOS
-	}
-	switch goos {
-	case "windows", "linux", "darwin":
-	default:
-		fmt.Fprintf(os.Stderr, "不支持的目标系统 / unsupported target: %s\n", goos)
-		os.Exit(2)
-	}
-	goarch := "amd64" // 当前仅构建 amd64（GUI 未做 386/arm 适配）/ only amd64 is built today
+	return false
+}
 
-	// 编译前先把三套兜底语言包同步进内嵌目录（保证 embed 与仓库根 lang/ 一致）。
-	// Sync the three fallback packs into the embed dir before compiling (keep embed == repo-root lang/).
-	syncBuiltinLangs()
-
-	// 构建产物统一输出到 build/<goos>-<goarch>/ 子目录，按平台区分，避免污染仓库根目录；
+// buildOne 构建单个 (GOOS, GOARCH) 组合：编译并复制运行时资产到 build/<goos>-<goarch>/。
+// 调用前需先 syncBuiltinLangs()（内嵌语言包只需同步一次）。返回构建过程中的错误（不自行退出），
+// 便于 all 循环对单架构失败做容忍处理。
+// buildOne builds one (GOOS, GOARCH) combo: compile and mirror runtime assets into
+// build/<goos>-<goarch>/. Call syncBuiltinLangs() once before invoking this. It returns any
+// build error instead of exiting, so the all-loop can tolerate a single-arch failure.
+func buildOne(goos, goarch string) error {
+	// 构建产物统一输出到 build/<goos>-<goarch>/ 子目录，按平台+架构区分，避免污染仓库根；
 	// 该目录已被 .gitignore 的 build/ 规则忽略，不会误提交。
-	// All artifacts go to build/<goos>-<goarch>/ so they're grouped by platform and stay out of
-	// the repo root; build/ is ignored by .gitignore.
+	// All artifacts go to build/<goos>-<goarch>/ so they're grouped by platform+arch and
+	// stay out of the repo root; build/ is ignored by .gitignore.
 	outDir := filepath.Join("build", goos+"-"+goarch)
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
-		fmt.Fprintf(os.Stderr, "创建输出目录失败 / mkdir failed: %v\n", err)
-		os.Exit(1)
+		return fmt.Errorf("创建输出目录失败 / mkdir failed: %w", err)
 	}
 	out := filepath.Join(outDir, "FrpGUI")
 	if goos == "windows" {
@@ -273,9 +251,6 @@ func main() {
 	// -s -w 去除符号表/调试信息；-H windowsgui 仅 Windows 隐藏控制台。
 	// -trimpath 是 go build 自身标志（非链接器标志），必须单独传，否则链接器会报
 	// 「flag provided but not defined: -trimpath」导致构建失败。
-	// -s -w strip the symbol table / DWARF; -H windowsgui hides the console (Windows only).
-	// -trimpath is a go build flag (not a linker flag) and must be passed separately, otherwise
-	// the linker rejects it with "flag provided but not defined: -trimpath".
 	ldflags := "-s -w"
 	if goos == "windows" {
 		ldflags += " -H windowsgui"
@@ -291,35 +266,88 @@ func main() {
 		"GOOS="+goos,
 		"GOARCH="+goarch,
 		// Windows/Linux 后端（win32backend / x11backend / waylandbackend）均为纯 Go，可
-		// CGO_ENABLED=0 打出无 CGO 单二进制。macOS 的 cocoabackend 经 AppKit 走 cgo（Shirei
-		// 框架约束，非本应用代码），必须 CGO_ENABLED=1，且需在 macOS 上（含 Xcode Command
-		// Line Tools）构建——无法在本机纯 Go 交叉编译。
-		// Windows/Linux backends are pure Go (CGO_ENABLED=0 fine). macOS cocoabackend uses
-		// AppKit via cgo (a Shirei constraint, not our code), so it needs CGO_ENABLED=1 and must
-		// be built on macOS (with Xcode CLT) — no pure-Go cross-compile.
+		// CGO_ENABLED=0 打出无 CGO 单二进制，故本机即可交叉编译任意受支持架构。macOS 的
+		// cocoabackend 经 AppKit 走 cgo（Shirei 框架约束），必须 CGO_ENABLED=1 且在本机构建。
 		cgoForTarget(goos),
 	)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 
-	fmt.Printf("构建 / building %s -> %s ...\n", goos, out)
+	fmt.Printf("构建 / building %s/%s -> %s ...\n", goos, goarch, out)
 	if err := cmd.Run(); err != nil {
-		fmt.Fprintf(os.Stderr, "构建失败 / build failed: %v\n", err)
-		os.Exit(1)
+		return fmt.Errorf("构建失败 / build failed: %w", err)
 	}
 	fmt.Printf("完成 / done: %s\n", out)
 
 	// 复制运行时资产（lang/、theme/、frpc.example.toml）到产物目录，使构建产物自带
-	// 这些目录/文件，可直接从 build/<平台>-amd64/ 运行（应用按 exe 同级查找 lang/theme）。
-	// Mirror runtime assets (lang/, theme/, frpc.example.toml) next to the binary so the
-	// artifact is runnable straight from build/<platform>-amd64/ (the app resolves lang/
-	// theme relative to the executable).
+	// 这些目录/文件，可直接从 build/<平台>-<架构>/ 运行（应用按 exe 同级查找 lang/theme）。
 	for _, asset := range []string{"lang", "theme", "frpc.example.toml"} {
 		copyAsset(asset, outDir)
 	}
+	return nil
+}
 
-	// 打包时一并生成校验和（build/checksums.sha256），使 sha 随构建产物产出，无需另行手动计算。
-	// Emit checksums alongside the build artifacts (build/checksums.sha256) so the SHA lands with
-	// the build — no separate manual step needed.
+func main() {
+	target := ""
+	arch := "amd64" // 默认架构；可经第二个参数覆盖（amd64/arm64/386）
+	if len(os.Args) > 1 {
+		target = os.Args[1]
+	}
+	if len(os.Args) > 2 {
+		arch = os.Args[2]
+	}
+	// sbom 子命令走独立的 SBOM 生成逻辑（见 sbom.go），不参与交叉构建。
+	if target == "sbom" {
+		out := "sbom.json"
+		if len(os.Args) > 2 {
+			out = os.Args[2]
+		}
+		if err := runSBOM(out); err != nil {
+			fmt.Fprintf(os.Stderr, "SBOM 生成失败 / SBOM failed: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
+	// sha256 / checksum 子命令：仅重算 build/checksums.sha256（CI 签名后调用），不触发构建。
+	if target == "sha256" || target == "checksum" {
+		writeChecksums()
+		return
+	}
+	// 编译前先把三套兜底语言包同步进内嵌目录（只需一次，保证 embed 与仓库根 lang/ 一致）。
+	syncBuiltinLangs()
+
+	// all：尝试 Windows + Linux 的全部受支持架构（amd64 / arm64 / 386）；单架构失败仅
+	// 跳过并记录、不中断其余（例如 Windows/386 受限于 amd64 专用图标资源 resource_windows.syso，
+	// 链接 386 二进制会报 unknown relocation type）。macOS 因 cocoabackend 走 cgo 需在本机
+	// 构建，不在本机交叉，故不在此列出。
+	if target == "all" {
+		for _, goos := range []string{"windows", "linux"} {
+			for _, a := range []string{"amd64", "arm64", "386"} {
+				if err := buildOne(goos, a); err != nil {
+					fmt.Fprintf(os.Stderr, "跳过 / skipped %s/%s: %v\n", goos, a, err)
+				}
+			}
+		}
+		writeChecksums()
+		return
+	}
+
+	goos := target
+	if goos == "" {
+		goos = runtime.GOOS
+	}
+	switch goos {
+	case "windows", "linux", "darwin":
+	default:
+		fmt.Fprintf(os.Stderr, "不支持的目标系统 / unsupported target: %s\n", goos)
+		os.Exit(2)
+	}
+	if !validArch(arch) {
+		fmt.Fprintf(os.Stderr, "不支持的目标架构 / unsupported arch: %s (支持: amd64, arm64, 386)\n", arch)
+		os.Exit(2)
+	}
+	if err := buildOne(goos, arch); err != nil {
+		os.Exit(1)
+	}
 	writeChecksums()
 }
